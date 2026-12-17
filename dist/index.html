@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Lanternfall</title>
+<meta name="claude:search" content="Lanternfall is a 3D low-poly roguelite survivor game played in the browser. You guard a village through ten waves of slimes, goblins, bats, skeleton archers and orc brutes, with an Ogre miniboss and a Golem King final boss. Enemies drop weapons (greatsword, bow, hammer, daggers, staff, spear) and skills like multi-slash, a dragon pet, orbiting fireballs and lightning. Similar to Vampire Survivors-style action roguelikes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#fff6e4;--panel:rgba(29,20,16,.82);--line:rgba(255,230,180,.18);--gold:#f2c14e;--red:#d8433a;--hp:#e5484d;--sky:#a8d8f0}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#a8d8f0;color:var(--ink);font:16px/1.45 Nunito,system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+h1,h2,h3,b{font-family:Fredoka,Nunito,sans-serif;font-weight:600}
+svg{width:100%;height:100%;display:block}
+[hidden]{display:none!important}
+
+/* HUD */
+#hud{position:fixed;inset:0;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) 14px 14px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.25);backdrop-filter:blur(4px)}
+#tl{position:absolute;left:14px;top:12px;width:min(300px,42vw);padding:10px 12px;display:grid;gap:8px}
+.hp{position:relative;height:22px;border-radius:7px;background:#3a2620;overflow:hidden;border:1px solid rgba(0,0,0,.4)}
+#hpFill{height:100%;width:100%;background:linear-gradient(#ff7a7d,var(--hp) 55%,#b52d32);transition:width .15s}
+#hpTxt{position:absolute;inset:0;display:grid;place-items:center;font:700 13px Fredoka,sans-serif;text-shadow:0 1px 2px #000}
+.row{display:flex;gap:10px;align-items:center;font-size:13px;color:#e9dcc2}
+.dash{flex:1;height:6px;border-radius:4px;background:#3a2620;overflow:hidden}
+#dashFill{height:100%;width:100%;background:#9fd8ff}
+#ward{font-size:13px;padding:1px 8px;border-radius:20px;border:1px solid #5ee0e0;color:#5ee0e0;opacity:.45}
+#ward.ready{opacity:1;background:rgba(94,224,224,.15)}
+#hud.low .hp{animation:pulse .7s infinite alternate}
+@keyframes pulse{to{box-shadow:0 0 0 3px rgba(229,72,77,.6)}}
+#tc{position:absolute;left:50%;top:12px;transform:translateX(-50%);width:min(340px,40vw);padding:8px 14px;text-align:center}
+#waveTxt{font:600 20px Fredoka,sans-serif;color:var(--gold);line-height:1.1}
+.wbar{height:6px;border-radius:4px;background:#3a2620;overflow:hidden;margin:6px 0 3px}
+#waveFill{height:100%;width:0;background:var(--gold);transition:width .2s}
+#leftTxt{font-size:13px;color:#e9dcc2}
+#tr{position:absolute;right:14px;top:12px;padding:8px 10px 8px 14px;display:flex;gap:14px;align-items:center;font:600 15px Fredoka,sans-serif}
+#killTxt{color:#e9dcc2}
+#pauseBtn{pointer-events:auto;width:44px;height:44px;border-radius:10px;background:rgba(255,255,255,.1);font:700 15px Fredoka}
+#boss{position:absolute;left:50%;top:84px;transform:translateX(-50%);width:min(560px,86vw);text-align:center}
+#bossName{font:600 18px Fredoka,sans-serif;color:#ffd2c2;text-shadow:0 2px 4px #000}
+.bbar{height:14px;border-radius:8px;background:rgba(40,16,12,.85);border:1px solid rgba(255,200,170,.35);overflow:hidden;margin-top:4px}
+#bossFill{height:100%;width:100%;background:linear-gradient(#ff8a5c,#c8302a);transition:width .12s}
+#bl{position:absolute;left:14px;bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;max-width:calc(100vw - 28px)}
+#weaponCard{display:flex;gap:10px;align-items:center;padding:8px 14px 8px 8px}
+#weaponCard i{width:42px;height:42px;padding:7px;border-radius:10px;background:rgba(242,193,78,.16);color:var(--gold)}
+#weaponCard b{display:block;font-size:16px;line-height:1.1}
+#weaponCard span{font-size:13px;color:#e9dcc2}
+#skills{display:flex;gap:6px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:4px;height:36px;padding:0 9px 0 6px;border-radius:10px;background:var(--panel);border:1px solid var(--line);color:var(--c,#fff)}
+.chip svg{width:22px;height:22px}
+.chip b{color:var(--ink);font-size:14px}
+.chip.wide{color:var(--gold)}
+
+#labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+.num{position:absolute;left:0;top:0;font:700 17px Fredoka,sans-serif;color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.55),0 0 6px rgba(0,0,0,.4);white-space:nowrap;will-change:transform}
+.num.crit{color:#ffd166;font-size:22px}
+.num.fire{color:#ffb070}.num.zap{color:#aee8ff}.num.ice{color:#c8f4ff;font-size:14px}
+.num.hurt{color:#ff5a5f;font-size:21px}.num.heal{color:#7ce0a3;font-size:19px}
+.wlabel{position:absolute;left:0;top:0;display:flex;gap:6px;align-items:center;padding:4px 10px 4px 6px;border-radius:9px;background:var(--panel);border:1px solid rgba(242,193,78,.5);font-size:13px;white-space:nowrap}
+.wlabel svg{width:20px;height:20px;color:var(--gold)}
+.wlabel b{color:var(--gold);font-size:13px}
+
+#banner{position:fixed;left:0;right:0;top:26%;text-align:center;pointer-events:none;opacity:0;transform:translateY(10px) scale(.96);transition:opacity .3s,transform .3s}
+#banner.show{opacity:1;transform:none}
+#banner h2{margin:0;font-size:clamp(36px,7vw,64px);line-height:1.05;color:#fff6e4;text-shadow:0 4px 0 #6b2a1c,0 8px 24px rgba(0,0,0,.45);letter-spacing:.5px}
+#banner p{margin:8px 0 0;font:600 clamp(16px,2.4vw,22px) Fredoka,sans-serif;color:var(--gold);text-shadow:0 2px 6px rgba(0,0,0,.8)}
+#banner.small{top:18%}#banner.small p{font-size:17px}
+#toasts{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);display:grid;gap:6px;justify-items:center;pointer-events:none}
+.toast{display:flex;gap:8px;align-items:center;padding:6px 14px 6px 8px;border-radius:12px;background:var(--panel);border:1px solid var(--line);font:600 15px Fredoka,sans-serif;animation:tin .25s ease-out;transition:opacity .4s,transform .4s}
+.toast i{width:24px;height:24px}
+.toast.out{opacity:0;transform:translateY(-8px)}
+@keyframes tin{from{opacity:0;transform:translateY(8px)}}
+#vignette{position:fixed;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 120px 30px rgba(200,20,20,.7)}
+#vignette.on{animation:vig .45s ease-out}
+@keyframes vig{from{opacity:1}to{opacity:0}}
+
+/* screens */
+.screen{position:fixed;inset:0;display:grid;place-items:center;padding:16px;overflow:auto}
+.dim{background:rgba(20,12,8,.55);backdrop-filter:blur(3px)}
+#title{place-items:center start;padding:clamp(16px,5vw,64px);background:linear-gradient(90deg,rgba(25,16,12,.78),rgba(25,16,12,.35) 55%,transparent 80%)}
+.tbox{max-width:520px;display:grid;gap:18px}
+.tbox h1{margin:0;font-size:clamp(46px,9vw,84px);line-height:1;color:#fff6e4;text-shadow:0 5px 0 #8e1f1a,0 10px 30px rgba(0,0,0,.4)}
+.tbox h1 span{color:var(--gold)}
+.lead{margin:0;font-size:17px;color:#f1e4c8;max-width:46ch}
+.pickLbl{font:600 15px Fredoka,sans-serif;color:var(--gold);margin:0 0 -8px}
+.wpicks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.wpick{display:grid;grid-template-columns:48px minmax(0,1fr);gap:4px 10px;align-items:center;text-align:left;padding:12px;border-radius:14px;background:var(--panel);border:2px solid var(--line);transition:border-color .15s,transform .15s;min-height:44px}
+.wpick i{grid-row:span 2;width:48px;height:48px;padding:8px;border-radius:12px;background:rgba(242,193,78,.14);color:var(--gold)}
+.wpick b{font-size:18px;line-height:1.1}
+.wpick span{font-size:13px;color:#d9ccb2}
+.wpick.on{border-color:var(--gold);transform:translateY(-2px)}
+.wpick:hover{border-color:rgba(242,193,78,.6)}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+.btn{min-height:48px;padding:0 24px;border-radius:12px;font:600 18px Fredoka,sans-serif;background:var(--red);color:#fff;box-shadow:0 4px 0 #7a1f1a;transition:transform .1s,box-shadow .1s}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #7a1f1a}
+.btn.alt{background:rgba(255,246,228,.12);box-shadow:0 4px 0 rgba(0,0,0,.35);color:var(--ink)}
+.btn.gold{background:var(--gold);color:#3a2410;box-shadow:0 4px 0 #9a7420}
+.keys{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:14px;color:#d9ccb2;margin:0;padding:0;list-style:none}
+.keys kbd{font:700 12px Nunito;padding:2px 7px;border-radius:5px;background:rgba(255,246,228,.14);border:1px solid var(--line);color:#fff}
+#bestTxt{font-size:14px;color:#cdbf9f;margin:0}
+.muteBtn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);font-size:14px;color:#e9dcc2}
+
+#boon .inner,#pause .inner,#over .inner{width:min(900px,100%);display:grid;gap:18px;justify-items:center;text-align:center}
+#boon h2,#pause h2,#over h2{margin:0;font-size:clamp(30px,5vw,46px);line-height:1.05;text-shadow:0 4px 0 #6b2a1c}
+#boonCards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;width:100%}
+.card{position:relative;display:grid;justify-items:center;gap:6px;padding:22px 16px 18px;border-radius:18px;background:var(--panel);border:2px solid color-mix(in srgb,var(--c) 45%,transparent);text-align:center;transition:transform .15s,border-color .15s,box-shadow .15s;animation:cin .35s ease-out backwards}
+.card:nth-child(2){animation-delay:.06s}.card:nth-child(3){animation-delay:.12s}
+@keyframes cin{from{opacity:0;transform:translateY(16px)}}
+.card:hover,.card:focus-visible{transform:translateY(-4px);border-color:var(--c);box-shadow:0 10px 30px color-mix(in srgb,var(--c) 35%,transparent)}
+.card i{width:64px;height:64px;padding:12px;border-radius:16px;color:var(--c);background:color-mix(in srgb,var(--c) 16%,transparent)}
+.card b{font-size:21px;line-height:1.1}
+.card em{font:600 13px Fredoka,sans-serif;font-style:normal;color:var(--c)}
+.card p{margin:0;font-size:15px;color:#e9dcc2}
+.card .k{position:absolute;top:10px;left:12px;font:700 13px Fredoka;opacity:.55}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;width:min(560px,100%)}
+.stats div{padding:10px;border-radius:12px;background:var(--panel);border:1px solid var(--line)}
+.stats b{display:block;font-size:26px;color:var(--gold);line-height:1.1}
+.stats span{font-size:13px;color:#d9ccb2}
+.build{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+#over.win h2{color:var(--gold)}
+#overSub{margin:0;color:#f1e4c8;font-size:17px}
+
+/* touch */
+#stick{position:fixed;width:110px;height:110px;margin:-55px 0 0 -55px;border-radius:50%;background:rgba(255,246,228,.12);border:2px solid rgba(255,246,228,.35);pointer-events:none}
+#knob{position:absolute;left:50%;top:50%;width:48px;height:48px;border-radius:50%;background:rgba(255,246,228,.55);transform:translate(-50%,-50%)}
+#dashBtn{display:none;position:fixed;right:20px;bottom:max(24px,env(safe-area-inset-bottom));width:78px;height:78px;border-radius:50%;background:rgba(159,216,255,.25);border:2px solid rgba(159,216,255,.7);font:700 16px Fredoka;pointer-events:auto}
+body.touch #hud:not([hidden]) ~ #dashBtn{display:block}
+body.touch .kbd-only{display:none}
+.touch-only{display:none}body.touch .touch-only{display:block}
+
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#a8d8f0;color:#2b1d14;font:600 22px Fredoka,sans-serif}
+
+@media(max-width:700px){
+  #tl{width:min(220px,48vw);padding:8px}
+  #tc{top:auto;bottom:auto;left:auto;right:14px;transform:none;top:68px;width:150px;padding:6px 10px}
+  #waveTxt{font-size:16px}
+  #tr{gap:8px;font-size:13px;padding:4px 4px 4px 10px}
+  #killTxt{display:none}
+  #boss{top:122px}
+  #boonCards{grid-template-columns:minmax(0,1fr)}
+  .card{grid-template-columns:52px minmax(0,1fr);justify-items:start;text-align:left;padding:14px;gap:2px 12px}
+  .card i{grid-row:span 3;width:52px;height:52px;padding:10px}
+  .card .k{display:none}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #title{place-items:end center;background:linear-gradient(0deg,rgba(25,16,12,.85),rgba(25,16,12,.5) 65%,transparent)}
+  #weaponCard{padding:6px 10px 6px 6px}#weaponCard i{width:34px;height:34px;padding:5px}
+  #bl{bottom:110px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="loading">Loading the village…</div>
+<canvas id="c" aria-label="Game view"></canvas>
+<div id="labels"></div>
+<div id="vignette"></div>
+
+<div id="hud" hidden>
+  <div id="tl" class="panel">
+    <div class="hp"><div id="hpFill"></div><span id="hpTxt">100 / 100</span></div>
+    <div class="row"><span>Dash</span><div class="dash"><div id="dashFill"></div></div><span id="ward" hidden>Ward</span></div>
+  </div>
+  <div id="tc" class="panel"><div id="waveTxt">Wave 1 / 10</div><div class="wbar"><div id="waveFill"></div></div><div id="leftTxt"></div></div>
+  <div id="tr" class="panel"><span id="timeTxt">0:00</span><span id="killTxt">0 kills</span><button id="pauseBtn" aria-label="Pause">II</button></div>
+  <div id="boss" hidden><div id="bossName"></div><div class="bbar"><div id="bossFill"></div></div></div>
+  <div id="bl"><div id="weaponCard" class="panel"></div><div id="skills"></div></div>
+</div>
+<div id="banner"></div>
+<div id="toasts"></div>
+<div id="stick" hidden><div id="knob"></div></div>
+<button id="dashBtn" aria-label="Dash">Dash</button>
+
+<section id="title" class="screen" hidden>
+  <div class="tbox">
+    <h1>Lantern<span>fall</span></h1>
+    <p class="lead">The lanterns went out and the woods woke up. Hold the village square for ten waves. Each one brings more monsters, and bigger ones. Loot new weapons and skills from the fallen.</p>
+    <p class="pickLbl">Choose your starting weapon</p>
+    <div class="wpicks">
+      <button class="wpick" data-w="sword"><i><svg viewBox="0 0 24 24"><path d="M20 2h2v2L9 17l-2-2zM5 13l6 6-1.5 1.5-1.5-1.5-3 3-2-2 3-3-1.5-1.5z" fill="currentColor"/></svg></i><b>Greatsword</b><span>Wide arcs, big knockback</span></button>
+      <button class="wpick" data-w="bow"><i><svg viewBox="0 0 24 24"><path d="M5 3c9 2 14 7 16 16" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M5 3l16 16M3 21l12-12M12 8l3 1 1 3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></i><b>Hunter Bow</b><span>Long range, piercing</span></button>
+    </div>
+    <div class="btns"><button class="btn" id="startBtn">Defend the village</button><button class="btn alt" id="continueBtn" hidden>Continue</button></div>
+    <ul class="keys kbd-only"><li><kbd>WASD</kbd> move</li><li><kbd>Space</kbd> dash</li><li>Attacks are automatic</li><li><kbd>Esc</kbd> pause</li><li><kbd>M</kbd> sound</li></ul>
+    <p class="touch-only" style="margin:0;font-size:14px;color:#d9ccb2">Drag anywhere to move. Tap Dash to dodge. Attacks are automatic.</p>
+    <div class="btns" style="align-items:center"><p id="bestTxt"></p><button class="muteBtn" aria-pressed="true">Sound on</button></div>
+  </div>
+</section>
+
+<section id="boon" class="screen dim" hidden>
+  <div class="inner"><h2 id="boonTitle">Choose a boon</h2><div id="boonCards"></div></div>
+</section>
+
+<section id="pause" class="screen dim" hidden>
+  <div class="inner"><h2>Paused</h2><div id="pauseBuild"></div>
+    <div class="btns" style="justify-content:center"><button class="btn" id="resumeBtn">Resume</button><button class="btn alt" id="restartBtn">Restart run</button><button class="btn alt" id="quitBtn">Quit to title</button><button class="muteBtn" aria-pressed="true">Sound on</button></div>
+  </div>
+</section>
+
+<section id="over" class="screen dim" hidden>
+  <div class="inner"><h2 id="overTitle"></h2><p id="overSub"></p><div id="overStats" style="display:grid;gap:12px;justify-items:center;width:100%"></div>
+    <div class="btns" style="justify-content:center"><button class="btn" id="againBtn">New run</button><button class="btn gold" id="retryWave" hidden>Retry wave</button><button class="btn alt" id="titleBtn">Title</button></div>
+  </div>
+</section>
+
+<script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,205 @@
+// Automated QA for Lanternfall. Run: node qa/qa.js  (serves dist/ on :8765 first)
+const { chromium } = require('playwright');
+const OUT = process.argv[2] || '/tmp/claude-0/s/625558229521/scratchpad/shots';
+require('fs').mkdirSync(OUT, { recursive: true });
+
+const results = [];
+const check = (name, ok, info = '') => { results.push({ name, ok, info }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); };
+
+(async () => {
+  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const errors = [];
+  page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|net::/.test(m.text())) errors.push('console: ' + m.text()); });
+  await page.goto('http://localhost:8765/index.html');
+  await page.waitForFunction(() => window.__game && !document.getElementById('loading'), null, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${OUT}/01-title.png` });
+  check('title screen visible', await page.isVisible('#title'));
+
+  // --- weapon pick + start
+  await page.click('.wpick[data-w="bow"]');
+  check('bow selectable on title', await page.evaluate(() => __game.S.startWeapon === 'bow'));
+  await page.click('.wpick[data-w="sword"]');
+  await page.click('#startBtn');
+  await page.waitForTimeout(300);
+  check('run starts on wave 1', await page.evaluate(() => __game.S.wave === 1 && !document.getElementById('hud').hidden));
+
+  // --- real-time play with keyboard for a few seconds
+  await page.keyboard.down('KeyD'); await page.waitForTimeout(700); await page.keyboard.up('KeyD');
+  const moved = await page.evaluate(() => __game.P.x);
+  check('keyboard moves hero', moved > 1, `x=${moved.toFixed(2)}`);
+  const d0 = await page.evaluate(() => __game.P.dashCd);
+  await page.keyboard.press('Space');
+  check('space dashes', await page.evaluate(() => __game.P.dashCd > 0.5), `cd before ${d0}`);
+  await page.evaluate(() => { __game.S.god = true; });
+  const fps = await page.evaluate(() => new Promise(r => { let n = 0; const t0 = performance.now(); const f = () => { n++; if (performance.now() - t0 < 1000) requestAnimationFrame(f); else r(n); }; requestAnimationFrame(f); }));
+  console.log('headless fps', fps);
+  await page.waitForFunction(() => __game.enemies.length > 0, null, { timeout: 30000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: `${OUT}/02-wave1.png` });
+  check('enemies spawned in real time', await page.evaluate(() => __game.enemies.length > 0 || __game.S.kills > 0));
+
+  // --- pause
+  await page.keyboard.press('Escape');
+  const t1 = await page.evaluate(() => __game.S.time); await page.waitForTimeout(400); const t2 = await page.evaluate(() => __game.S.time);
+  check('pause freezes time', t1 === t2 && await page.isVisible('#pause'));
+  await page.click('#resumeBtn');
+  check('resume', await page.evaluate(() => !__game.S.paused));
+
+  // --- every weapon attacks and damages
+  for (const w of ['sword', 'bow', 'hammer', 'daggers', 'staff', 'spear']) {
+    const r = await page.evaluate((w) => {
+      const g = __game; g.start(w); g.S.god = true; g.jumpWave(1);
+      g.S.queue = []; // only our dummies
+      for (let i = 0; i < 6; i++) g.spawn('goblin');
+      const before = g.S.dmgDealt;
+      g.sim(4, { bot: false, fx: true });
+      return { dmg: g.S.dmgDealt - before, err: g.S.errors };
+    }, w);
+    check(`weapon ${w} deals damage`, r.dmg > 0 && r.err === 0, `dmg=${r.dmg}`);
+  }
+  await page.waitForTimeout(200);
+
+  // --- every skill at max with every weapon, stress
+  const sk = await page.evaluate(() => {
+    const g = __game; g.start('sword'); g.S.god = true;
+    for (const k of Object.keys(g.SKILLS)) g.give(k, 5);
+    const lv = Object.values(g.P.skills).every(v => v === 5);
+    g.jumpWave(6);
+    const before = g.S.dmgDealt;
+    g.sim(12, { fx: true });
+    return { lv, dmg: g.S.dmgDealt - before, err: g.S.errors, maxHp: g.P.maxHp };
+  });
+  check('all skills reach Lv5', sk.lv, `maxHp=${sk.maxHp}`);
+  check('max-skill build fights without errors', sk.dmg > 0 && sk.err === 0, `dmg=${sk.dmg}`);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: `${OUT}/03-skills.png` });
+
+  // --- skill orb drop & pickup, weapon drop & swap
+  const pk = await page.evaluate(() => {
+    const g = __game; g.start('sword'); g.S.god = true; g.S.queue = [];
+    g.dropSkill('dragon');
+    g.sim(0.8, { bot: false, fx: true });
+    const gotSkill = (g.P.skills.dragon || 0) === 1;
+    g.dropWeapon('hammer');
+    const pkw = g.pickups.find(p => p.kind === 'weapon');
+    g.P.x = pkw.x; g.P.z = pkw.z;
+    g.sim(0.7, { bot: false, fx: true });
+    const swapped = g.P.weapon.type === 'hammer';
+    const oldDropped = g.pickups.some(p => p.kind === 'weapon' && p.key === 'sword');
+    // standing on the old weapon must not ping-pong
+    g.sim(1.5, { bot: false, fx: true });
+    const stable = g.P.weapon.type === 'hammer';
+    // same weapon -> level up
+    g.dropWeapon('hammer'); const p2 = g.pickups.find(p => p.kind === 'weapon' && p.key === 'hammer');
+    g.P.x = p2.x; g.P.z = p2.z; g.sim(0.7, { bot: false, fx: true });
+    return { gotSkill, swapped, oldDropped, stable, lvl: g.P.weapon.lvl };
+  });
+  check('skill orb pickup grants skill', pk.gotSkill);
+  check('weapon pickup swaps weapon', pk.swapped);
+  check('old weapon dropped on swap', pk.oldDropped);
+  check('no weapon ping-pong when standing still', pk.stable);
+  check('same weapon pickup levels up', pk.lvl === 2, `lvl=${pk.lvl}`);
+
+  // --- boon screen UI
+  const boon = await page.evaluate(() => {
+    const g = __game; g.start('bow'); g.S.god = true; g.S.queue = [];
+    g.killAll(); g.sim(5, { bot: false, autoBoon: false, fx: true });
+    return g.S.phase;
+  });
+  await page.waitForTimeout(300);
+  check('boon screen after wave clear', boon === 'boon' && await page.isVisible('#boon'), boon);
+  await page.screenshot({ path: `${OUT}/04-boon.png` });
+  await page.keyboard.press('Digit2');
+  await page.waitForTimeout(200);
+  check('boon pick by key advances to wave 2', await page.evaluate(() => __game.S.wave === 2 && __game.S.phase === 'intro'));
+
+  // --- wave sizes grow
+  const sizes = await page.evaluate(() => __game.WAVES.map(w => Object.values(w.mix).reduce((a, b) => a + b, 0)));
+  const bossW = await page.evaluate(() => __game.WAVES.map(w => !!w.boss));
+  check('each wave brings more enemies (excluding boss waves)', sizes.every((s, i) => i === 0 || s >= sizes[i - 1] || bossW[i]), sizes.join(','));
+
+  // --- full runs: every starting weapon to victory (autopilot + god mode)
+  for (const w of ['sword', 'bow', 'hammer', 'daggers', 'staff', 'spear']) {
+    const r = await page.evaluate((w) => {
+      const g = __game; g.start(w);
+      const t0 = performance.now();
+      const res = g.sim(1500, { bot: true, god: true });
+      const scaleOk = g.enemies.length === 0;
+      return { ...res, kills: g.S.kills, err: g.S.errors, ms: Math.round(performance.now() - t0), time: Math.round(g.S.time), scene: g.sceneCount(), timers: g.timers.length, teles: g.teles.length, scaleOk };
+    }, w);
+    check(`full run with ${w} reaches victory`, r.phase === 'won' && r.err === 0, `wave ${r.wave}, ${r.kills} kills, game time ${r.time}s, sim ${r.ms}ms, scene ${r.scene}`);
+  }
+
+  // --- leak check: scene object count stable across runs
+  const leak = await page.evaluate(() => {
+    const g = __game; g.start('sword'); const a = g.sceneCount();
+    g.sim(200, { god: true }); g.start('sword'); const b = g.sceneCount();
+    return { a, b };
+  });
+  check('no scene leaks between runs', Math.abs(leak.a - leak.b) <= 2, `${leak.a} vs ${leak.b}`);
+
+  // --- boss visuals (real-time) wave 5 & 10
+  await page.evaluate(() => { const g = __game; g.start('sword'); g.S.god = true; g.give('dragon', 3); g.give('orbs', 2); g.giveWeapon('sword', 4); g.jumpWave(5); });
+  await page.waitForFunction(() => __game.enemies.some(e => e.type === 'ogre' && e.spawnT <= 0), null, { timeout: 60000 }).catch(() => {});
+  await page.waitForTimeout(1200);
+  check('ogre boss spawns on wave 5', await page.evaluate(() => __game.enemies.some(e => e.type === 'ogre')));
+  await page.screenshot({ path: `${OUT}/05-ogre.png` });
+  await page.evaluate(() => { const g = __game; g.give('lightning', 3); g.give('frost', 2); g.giveWeapon('staff', 6); g.jumpWave(10); });
+  await page.waitForFunction(() => __game.enemies.some(e => e.type === 'golem' && e.spawnT <= 0), null, { timeout: 60000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  check('golem boss spawns on wave 10', await page.evaluate(() => __game.enemies.some(e => e.type === 'golem')));
+  await page.screenshot({ path: `${OUT}/06-golem.png` });
+  // boss abilities fire without errors
+  const bossRun = await page.evaluate(() => { const g = __game; const r = g.sim(40, { god: true, bot: true, fx: true }); return { ...r, err: g.S.errors }; });
+  check('boss fight simulated without errors', bossRun.err === 0, JSON.stringify(bossRun));
+
+  // --- game over & retry
+  await page.evaluate(() => { const g = __game; g.start('sword'); g.jumpWave(3); g.S.god = false; g.P.hp = 5; g.P.inv = 0; g.hurt(999, g.P.x + 1, g.P.z); });
+  await page.waitForTimeout(1600);
+  check('game over screen', await page.isVisible('#over') && await page.evaluate(() => __game.S.phase === 'over'));
+  check('retry-from-wave button offered', await page.isVisible('#retryWave'));
+  await page.screenshot({ path: `${OUT}/07-over.png` });
+  await page.click('#retryWave');
+  check('retry resumes from checkpoint wave 3', await page.evaluate(() => __game.S.wave === 3 && __game.S.phase !== 'over'));
+  await page.evaluate(() => { __game.S.god = true; });
+
+  // --- victory screen (real UI)
+  await page.evaluate(() => { const g = __game; g.start('bow'); g.sim(1500, { god: true }); });
+  await page.waitForTimeout(2300);
+  check('victory screen', await page.isVisible('#over') && await page.evaluate(() => __game.S.phase === 'won'));
+  await page.screenshot({ path: `${OUT}/08-victory.png` });
+  await page.click('#titleBtn');
+  check('back to title', await page.isVisible('#title'));
+
+  // --- mobile layout + touch joystick
+  const m = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  const mp = await m.newPage();
+  mp.on('pageerror', e => errors.push('mobile pageerror: ' + e.message));
+  await mp.goto('http://localhost:8765/index.html');
+  await mp.waitForFunction(() => window.__game && !document.getElementById('loading'));
+  await mp.waitForTimeout(800);
+  await mp.screenshot({ path: `${OUT}/09-mobile-title.png` });
+  await mp.click('#startBtn');
+  await mp.evaluate(() => { __game.S.god = true; __game.give('orbs', 2); });
+  check('dash button visible on touch', await mp.isVisible('#dashBtn'));
+  const cdp = await m.newCDPSession(mp);
+  const tp = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
+  await tp('touchStart', 200, 500); for (let i = 1; i <= 6; i++) { await tp('touchMove', 200 + i * 10, 500); await mp.waitForTimeout(60); }
+  await mp.waitForTimeout(500);
+  const mx = await mp.evaluate(() => __game.P.x);
+  await tp('touchEnd');
+  check('touch joystick moves hero', mx > 1, `x=${mx.toFixed(2)}`);
+  await mp.waitForTimeout(3500);
+  await mp.screenshot({ path: `${OUT}/10-mobile-play.png` });
+  const ovf = await mp.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  check('no horizontal overflow on phone', ovf);
+
+  check('no page/console errors', errors.length === 0, errors.slice(0, 5).join(' | '));
+  const fails = results.filter(r => !r.ok);
+  console.log(`\n${results.length - fails.length}/${results.length} checks passed`);
+  await browser.close();
+  process.exit(fails.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(2); });
