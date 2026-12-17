@@ -1,0 +1,11 @@
+{
+  "appId": "app.lanternfall.game",
+  "appName": "Lanternfall",
+  "webDir": "dist",
+  "backgroundColor": "#a8d8f0",
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false,
+    "backgroundColor": "#a8d8f0"
+  }
+}
