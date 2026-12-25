@@ -172,6 +172,18 @@ const store = k => { try { return localStorage.getItem(k); } catch (e) { return 
 const opt = { music: store('lanternfall.music') !== 'off', sfx: store('lanternfall.sfx') !== 'off' };
 let mx = null, quiet = () => false, wantSong = 'title', wantMood = 'golden', beat = 0;
 const live = () => mx && !quiet() && (mx.ctx.state === 'running' || now() - mx.born < 1500); // the first tap counts even while the browser is still waking its audio
+let tries = 0, stuck = false, clock = -1, clockT = 0, problem = '', told = '';
+/* iPhones mute web sound with the silent switch unless the page counts as media: ask for that, and on phones that
+   do not know the setting keep a silent track running, which has the same effect */
+const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1); let hushEl = null;
+function session() { try { const w = opt.sfx || opt.music ? 'playback' : 'ambient'; if (navigator.audioSession && navigator.audioSession.type !== w) navigator.audioSession.type = w; } catch (e) { /* not supported */ } }
+function hush(on) {
+  if (!apple) return; on = on && (opt.sfx || opt.music);
+  try {
+    if (!hushEl) { if (!on) return; const n = 4000, v = new DataView(new ArrayBuffer(44 + n)), w = (o, q) => { for (let i = 0; i < q.length; i++) v.setUint8(o + i, q.charCodeAt(i)); }; w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true); for (let i = 0; i < n; i++) v.setUint8(44 + i, 128); hushEl = new Audio(URL.createObjectURL(new Blob([v], { type: 'audio/wav' }))); hushEl.loop = true; hushEl.setAttribute('playsinline', ''); }
+    if (on && hushEl.paused) hushEl.play().catch(() => {}); else if (!on) hushEl.pause();
+  } catch (e) { /* no media element */ }
+}
 export const audio = {
   opt, SFX, SONGS,
   get mixer() { return mx; }, get ready() { return !!mx && mx.ctx.state === 'running'; }, get pendingSounds() { return queue.length + away.size + (job ? 1 : 0); },
@@ -184,20 +196,33 @@ export const audio = {
     let was = now(); // without a worker: use a fifth of the time that has passed, however slow the frames are
     const step = () => { const t = now(), ms = clamp((t - was) * 0.2, 4, 120); was = t; try { if (!document.hidden) pump(ms); } catch (e) { console.error(e); return; } was = now(); setTimeout(step, queue.length || job ? 12 : 400); };
     startWorker(step);
-    for (const e of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(e, () => audio.unlock(), { capture: true, passive: true });
-    document.addEventListener('visibilitychange', () => { if (!mx) return; (document.hidden ? mx.ctx.suspend() : mx.ctx.resume()).catch(() => {}); });
+    for (const e of ['touchend', 'click', 'keydown']) window.addEventListener(e, () => audio.unlock(), { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => { hush(!document.hidden && !!mx); if (!mx) return; (document.hidden ? mx.ctx.suspend() : mx.ctx.resume()).catch(() => {}); });
+    setInterval(() => { // is the sound clock really moving?
+      if (mx && mx.ctx.state === 'running' && !document.hidden) { const c = mx.ctx.currentTime, t = now(); if (c !== clock) { clock = c; clockT = t; stuck = false; problem = ''; } else if (t - clockT > 1500) stuck = true; } else clockT = now();
+      const b = mx && now() - mx.born < 1500 ? '' : audio.blocked(); if (b !== told) { told = b; audio.onState(b); }
+    }, 400);
     setInterval(() => { if (!mx || mx.ctx.state !== 'running' || quiet()) return; mx.schedule(); if (++beat % 5 === 0) mx.life(); }, 60);
   },
+  // Runs on every tap. Phones only allow sound from a real tap, and can leave it stuck, so each tap checks and repairs.
   unlock() {
-    if (mx) { if (mx.ctx.state !== 'running' && !document.hidden) mx.ctx.resume().catch(() => {}); return; }
-    try { mx = new Mixer(new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' })); } catch (e) { mx = null; return; }
-    mx.ctx.resume().catch(() => {}); audio.apply(); mx.song(wantSong); mx.ambience(wantMood);
+    session(); hush(true);
+    const t = now();
+    if (mx) {
+      const ok = mx.ctx.state === 'running' && !stuck;
+      if (ok || document.hidden) return;
+      if (t - mx.born < 1200 || tries >= 6) { mx.ctx.resume().catch(() => {}); return; }
+      try { mx.ctx.close().catch(() => {}); } catch (e) { /* already closed */ } mx = null; // still silent after a while: start over with a fresh one
+    }
+    try { mx = new Mixer(new (window.AudioContext || window.webkitAudioContext)()); } catch (e) { mx = null; problem = String(e.message || e); audio.onState(audio.blocked()); return; }
+    tries++; stuck = false; clock = -1; clockT = t;
+    const s = mx.ctx.createBufferSource(); s.buffer = mx.ctx.createBuffer(1, 64, mx.ctx.sampleRate); s.connect(mx.ctx.destination); s.start(0); // a blip of silence inside the tap opens the output
+    mx.ctx.resume().catch(e => { problem = String(e.message || e); }); audio.apply(); mx.song(wantSong); mx.ambience(wantMood);
   },
-  apply() { if (!mx) return;
-    // iPhones: play even with the silent switch on, unless both settings are off
-    try { if (navigator.audioSession) navigator.audioSession.type = opt.sfx || opt.music ? 'playback' : 'ambient'; } catch (e) { /* not supported */ }
-    const t = mx.ctx.currentTime; mx.on.sfx = opt.sfx; mx.on.music = opt.music; mx.sfx.gain.setTargetAtTime(opt.sfx ? 1.45 : 0, t, 0.02); mx.sfxRev.gain.setTargetAtTime(opt.sfx ? 1 : 0, t, 0.02); mx.air.gain.setTargetAtTime(opt.sfx ? 1 : 0, t, 0.02); mx.music.gain.setTargetAtTime(opt.music ? 0.66 : 0, t, 0.05); mx.musRev.gain.setTargetAtTime(opt.music ? 0.66 : 0, t, 0.05); },
-  set(k, v) { opt[k] = v; try { localStorage.setItem('lanternfall.' + k, v ? 'on' : 'off'); } catch (e) { /* storage unavailable */ } audio.apply(); },
+  onState() {}, // the game shows a note when sound is blocked
+  blocked() { return tries && (!mx || mx.ctx.state !== 'running' || stuck) && !document.hidden ? (problem || (mx ? stuck ? 'stuck' : mx.ctx.state : 'none')) : ''; },
+  apply() { if (!mx) return; const t = mx.ctx.currentTime; mx.on.sfx = opt.sfx; mx.on.music = opt.music; mx.sfx.gain.setTargetAtTime(opt.sfx ? 1.45 : 0, t, 0.02); mx.sfxRev.gain.setTargetAtTime(opt.sfx ? 1 : 0, t, 0.02); mx.air.gain.setTargetAtTime(opt.sfx ? 1 : 0, t, 0.02); mx.music.gain.setTargetAtTime(opt.music ? 0.66 : 0, t, 0.05); mx.musRev.gain.setTargetAtTime(opt.music ? 0.66 : 0, t, 0.05); },
+  set(k, v) { opt[k] = v; try { localStorage.setItem('lanternfall.' + k, v ? 'on' : 'off'); } catch (e) { /* storage unavailable */ } audio.apply(); session(); hush(true); },
   play(name, o) { return live() ? mx.play(name, o) : false; },
   jingle(k) { if (live()) mx.jingle(k); },
   song(name, o) { wantSong = name; if (mx && !quiet()) mx.song(name, o); },

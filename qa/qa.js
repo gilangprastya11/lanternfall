@@ -238,6 +238,14 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     });
     check('every effect is audible and clean', !r.fx.length, `${r.n} effects ${r.fx.join()}`);
     check('every song is audible, level and unclipped', r.so.every(x => x[1] < 0.97 && x[2] > -30 && x[2] < -12), JSON.stringify(r.so));
+    // a phone that refuses sound at first: the game must say so, then recover on a later tap
+    const p2 = await browser.newPage({ viewport: { width: 390, height: 844 } }); p2.on('pageerror', e => errors.push('blocked page: ' + e.message));
+    await p2.addInitScript(() => { try { localStorage.setItem('lanternfall.gfx', 'low'); } catch (e) { /* */ } const A = window.AudioContext; let n = 0; window.AudioContext = class extends A { constructor(o) { super(o); if (!n++) { this.suspend(); this.resume = () => new Promise(() => {}); } } }; });
+    await p2.goto('http://localhost:8765/index.html'); await p2.waitForFunction(() => window.__game && !document.getElementById('loading'), null, { timeout: 30000 });
+    await p2.click('.wpick[data-w="bow"]'); const note = await p2.waitForFunction(() => !document.getElementById('soundNote').hidden, null, { timeout: 15000 }).then(() => true, () => false);
+    check('blocked sound is explained on screen', note); await p2.screenshot({ path: `${OUT}/13-sound-blocked.png` });
+    await p2.click('.wpick[data-w="sword"]'); const back = await p2.waitForFunction(() => __game.audio.ready && !__game.audio.blocked() && document.getElementById('soundNote').hidden && __game.audio.mixer.cur.name === 'title', null, { timeout: 15000 }).then(() => true, () => false);
+    check('the next tap repairs it', back); await p2.close();
   }
 
   if (part === 5) {

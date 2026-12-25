@@ -1450,7 +1450,7 @@ function boot(data) {
   if (data && data.checkpoint && data.checkpoint.wave) S.checkpoint = data.checkpoint;
   if (data && data.startWeapon && WEAPONS[data.startWeapon]) S.startWeapon = data.startWeapon;
   P.weapon = { type: S.startWeapon, lvl: 1 };
-  equipHeroWeapon(); renderTitle(); showScreen('title'); soundLabels(); audio.init(() => S.sim);
+  equipHeroWeapon(); renderTitle(); showScreen('title'); soundLabels(); audio.onState = why => { $('soundNote').hidden = !why; $('soundNote').textContent = why ? `Sound is blocked here (${why}). Tap again, or open the game in Safari.` : ''; }; audio.init(() => S.sim);
   initTier(); renderer.compile(scene, camera);
   $('loading').remove();
   requestAnimationFrame(t => { last = t; frame(t); });

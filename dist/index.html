@@ -71,6 +71,7 @@ svg{width:100%;height:100%;display:block}
 .toast i{width:16px;height:16px}
 .toast.out{opacity:0}
 @keyframes tin{from{opacity:0;transform:translateY(6px)}}
+#soundNote{position:fixed;z-index:9;left:50%;top:calc(64px + var(--st));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 40px);padding:7px 12px;border-radius:8px;background:var(--solid);font-size:13px;line-height:1.35;text-align:center;pointer-events:none}
 #vignette{position:fixed;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 90px 16px rgba(200,20,20,.6)}
 #vignette.on{animation:vig .45s ease-out}
 @keyframes vig{from{opacity:1}to{opacity:0}}
@@ -169,6 +170,7 @@ body.modal :is(#hud,#labels,#banner,#toasts,#dashBtn){visibility:hidden}
   <div id="boss" hidden><div id="bossName"></div><div class="bbar"><div id="bossFill"></div></div></div>
 </div>
 <div id="banner"></div>
+<div id="soundNote" role="status" hidden></div>
 <div id="toasts" role="status"></div>
 <div id="stick" hidden><div id="knob"></div></div>
 <button id="dashBtn" aria-label="Dash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5l7 7-7 7M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
