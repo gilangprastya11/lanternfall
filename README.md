@@ -1,8 +1,19 @@
 # Lanternfall
 
+![Lanternfall title screen: the hero in the village square](docs/title.jpg)
+
 A 3D low-poly roguelite survivor game for the browser, built with three.js.
 
 Defend a village square for 10 waves. Each wave brings more and bigger enemies, with an Ogre Chieftain boss on wave 5 and the Golem King on wave 10. Enemies drop weapons (Greatsword, Hunter Bow, War Hammer, Twin Daggers, Ember Staff, Storm Spear) and skills (Multi-Slash, Dragon Pet, Fire Orbs, Thunder Call, Frost Aura and more).
+
+## Screenshots
+| Wave 7 at dusk | Ogre Chieftain (wave 5) | Golem King (wave 10) |
+|---|---|---|
+| ![Hero and dragon fighting goblins and skeletons at dusk](docs/wave-7.jpg) | ![The Ogre Chieftain attacking at sunset](docs/ogre-chieftain.jpg) | ![The Golem King under a red sky](docs/golem-king.jpg) |
+
+On a phone:
+
+<img src="docs/phone-title.jpg" alt="Title screen on a phone" width="240"> <img src="docs/phone-fight.jpg" alt="A fight on a phone" width="240">
 
 ## Controls
 - WASD / arrow keys: move (drag anywhere on touch screens)
