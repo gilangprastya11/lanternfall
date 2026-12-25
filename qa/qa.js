@@ -1,10 +1,10 @@
 // Automated QA for Lanternfall. Serve dist/ on :8765, then: node qa/qa.js [screenshot-dir] [part]
-// Without a part number, all five parts run side by side in their own browsers.
+// Without a part number, all six parts run side by side in their own browsers.
 const { chromium } = require('playwright');
 const OUT = process.argv[2] || '/tmp/claude-0/s/625558229521/scratchpad/shots';
 require('fs').mkdirSync(OUT, { recursive: true });
 
-const PARTS = 5, part = +process.argv[3] || 0;
+const PARTS = 6, part = +process.argv[3] || 0;
 if (!part) {
   const { spawn } = require('child_process'); let left = PARTS, code = 0, pass = 0, total = 0;
   for (let i = 1; i <= PARTS; i++) { let out = ''; const c = spawn(process.execPath, [__filename, OUT, i], { env: process.env }); c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { out += d; });
@@ -163,12 +163,12 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   if (part === 4) {
   // --- boss visuals (real-time) wave 5 & 10
   await page.evaluate(() => { const g = __game; g.start('sword'); g.S.god = true; g.give('dragon', 3); g.give('orbs', 2); g.giveWeapon('sword', 4); g.jumpWave(5); });
-  await page.waitForFunction(() => __game.enemies.some(e => e.type === 'ogre' && e.spawnT <= 0), null, { timeout: 60000 }).catch(() => {});
+  await page.evaluate(() => { const g = __game; for (let i = 0; i < 40 && !g.enemies.some(e => e.type === 'ogre' && e.spawnT <= 0); i++) g.sim(0.25, { fx: true, god: true }); }); // step game time: software drawing is too slow to wait on
   await page.waitForTimeout(1200);
   check('ogre boss spawns on wave 5', await page.evaluate(() => __game.enemies.some(e => e.type === 'ogre')));
   await page.screenshot({ path: `${OUT}/05-ogre.png` });
   await page.evaluate(() => { const g = __game; g.give('lightning', 3); g.give('frost', 2); g.giveWeapon('staff', 6); g.jumpWave(10); });
-  await page.waitForFunction(() => __game.enemies.some(e => e.type === 'golem' && e.spawnT <= 0), null, { timeout: 60000 }).catch(() => {});
+  await page.evaluate(() => { const g = __game; for (let i = 0; i < 40 && !g.enemies.some(e => e.type === 'golem' && e.spawnT <= 0); i++) g.sim(0.25, { fx: true, god: true }); }); // step game time: software drawing is too slow to wait on
   await page.waitForTimeout(1500);
   check('golem boss spawns on wave 10', await page.evaluate(() => __game.enemies.some(e => e.type === 'golem')));
   await page.screenshot({ path: `${OUT}/06-golem.png` });
@@ -197,6 +197,43 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.click('#titleBtn');
   check('back to title', await page.isVisible('#title'));
 
+  }
+
+  if (part === 6) { // sound: the real mixer live, then every song and effect rendered to memory and measured
+    const st = () => page.evaluate(() => { const a = __game.audio, m = a.mixer; return { on: a.ready, song: m && m.cur && m.cur.name, voices: m && m.voices, lid: m && m.lidF, mood: m && m.mood }; });
+    check('no sound before the first tap', !(await page.evaluate(() => !!__game.audio.mixer)));
+    await page.click('.wpick[data-w="sword"]'); await page.waitForFunction(() => __game.audio.ready, null, { timeout: 10000 }).catch(() => {});
+    check('the first tap itself makes a sound', await page.evaluate(() => 'equip' in __game.audio.mixer.last));
+    check('first tap starts the title song', (await st()).song === 'title', JSON.stringify(await st()));
+    await page.click('#startBtn'); await page.waitForTimeout(800);
+    check('wave 1 plays the day song', (await st()).song === 'day');
+    await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+    check('pausing muffles the music', (await st()).lid < 1000);
+    await page.screenshot({ path: `${OUT}/12-pause-sound.png` });
+    await page.click('#pause .musicBtn');
+    check('music button turns music off and remembers it', await page.evaluate(() => !__game.audio.opt.music && localStorage.getItem('lanternfall.music') === 'off' && document.querySelector('#pause .musicBtn b').textContent === 'Off'));
+    await page.click('#pause .musicBtn'); await page.click('#pause .muteBtn');
+    check('sound button only affects effects', await page.evaluate(() => __game.audio.opt.music && !__game.audio.opt.sfx && !__game.audio.play('tap')));
+    await page.click('#pause .muteBtn'); await page.click('#resumeBtn'); await page.waitForTimeout(500);
+    check('resuming opens the music up again', (await st()).lid > 10000);
+    const songs = await page.evaluate(async () => { const out = []; for (const w of [5, 6, 8, 10]) { __game.S.god = true; __game.jumpWave(w); await new Promise(r => setTimeout(r, 250)); out.push(__game.audio.mixer.cur.name); } return out; });
+    check('boss, dusk, night and final waves change the song', songs.join() === 'boss,dusk,night,last', songs.join());
+    await page.evaluate(() => { __game.S.god = false; __game.P.skills = {}; __game.P.inv = 0; __game.P.shieldReady = false; __game.hurt(9999, 0, 0); }); await page.waitForTimeout(300);
+    check('falling plays the defeat song', (await st()).song === 'defeat');
+        const heard = await page.evaluate(() => { const g = __game; Object.keys(g.audio.mixer.last).forEach(k => delete g.audio.mixer.last[k]); g.start('sword'); g.give('dragon', 2); g.give('lightning', 2); g.jumpWave(5); g.sim(14, { fx: true, god: true }); return Object.keys(g.audio.mixer.last); });
+    check('a fight triggers its sounds', ['swingSword', 'dragonFire', 'zap', 'boom', 'portal', 'portalBig', 'roarOgre', 'stepGrass'].every(k => heard.includes(k)) && heard.length > 14, `${heard.length} kinds: ${heard.join(' ')}`);
+    await page.evaluate(() => __game.togglePause(true)); await page.waitForTimeout(3500);
+    check('no stuck voices', (await st()).voices < 4, `${(await st()).voices} playing`);
+    const r = await page.evaluate(async () => {
+      window.requestAnimationFrame = () => 0; // stop drawing so the renders get the processor
+      const a = __game.audio, m = (b) => { let p = 0, s = 0; for (let c = 0; c < 2; c++) for (const v of b.getChannelData(c)) { if (!(Math.abs(v) <= 1)) return { p: 9, db: 0 }; p = Math.max(p, Math.abs(v)); s += v * v; } return { p, db: 10 * Math.log10(s / b.length / 2 + 1e-12) }; };
+      const fx = [], so = [];
+      for (const n in a.SFX) { const x = m(await a.bounce(a.SFX[n][0] + 0.2, q => q.play(n))); if (x.p < 0.01 || x.p > 0.99) fx.push(n + ' ' + x.p.toFixed(2)); }
+      for (const n in a.SONGS) { const x = m(await a.bounce(6, q => { q.level = 1; q.song(n); })); so.push([n, +x.p.toFixed(2), +x.db.toFixed(1)]); }
+      return { fx, so, n: Object.keys(a.SFX).length };
+    });
+    check('every effect is audible and clean', !r.fx.length, `${r.n} effects ${r.fx.join()}`);
+    check('every song is audible, level and unclipped', r.so.every(x => x[1] < 0.97 && x[2] > -30 && x[2] < -12), JSON.stringify(r.so));
   }
 
   if (part === 5) {

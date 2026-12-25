@@ -19,7 +19,7 @@ On a phone:
 - WASD / arrow keys: move (drag anywhere on touch screens)
 - Space: dash
 - Attacks are automatic
-- Esc / P: pause, M: sound
+- Esc / P: pause, M: all sound on or off
 
 ## Build
 ```sh
@@ -41,6 +41,17 @@ Everything is generated in code: there are no model or texture files.
 | `src/main.js` | Game rules, input, camera, HUD |
 
 The Graphics button (title and pause screens) switches between Auto, Low, Medium, High and Ultra. Auto starts at Medium on touch devices and High elsewhere, and steps down if frames stay slow.
+
+## Sound
+All music and effects are original and generated in code, so there are no audio files to load or license.
+
+| File | What it does |
+|---|---|
+| `src/synth.js` | The recipes: 48 effects with variations, 3 ambience loops and 20 instruments, rendered in small slices while the title screen shows |
+| `src/music.js` | The score: eight songs built on one four-note tune (title, day, dusk, night, boss, final boss, victory, defeat) |
+| `src/audio.js` | The mixer: stereo placement, reverb, music layers that follow the fight, ducking, ambience, and the Music and Sound settings |
+
+`__game.audio.bounce(seconds, m => m.song('day'))` renders any sound to memory, which is how the QA measures it.
 
 ## iPhone / iPad app (Capacitor)
 
@@ -70,7 +81,7 @@ With the dist server running on port 8765:
 ```sh
 node qa/qa.js [screenshot-dir]
 ```
-Runs its checks in five parallel headless Chromium windows (Playwright): every weapon and skill, pickups, full 10-wave runs with each weapon, bosses, pause, game over and retry, touch controls, every graphics tier, and error and leak checks. Pass a part number (1-5) after the screenshot folder to run one part.
+Runs its checks in six parallel headless Chromium windows (Playwright): every weapon and skill, pickups, full 10-wave runs with each weapon, bosses, pause, game over and retry, touch controls, every graphics tier, every song and sound effect, and error and leak checks. Pass a part number (1-6) after the screenshot folder to run one part.
 
 ## Credits
 - [three.js](https://github.com/mrdoob/three.js) for rendering
