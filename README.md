@@ -18,6 +18,19 @@ cd dist && python3 -m http.server 8765
 ```
 Open http://localhost:8765.
 
+## Graphics
+Everything is generated in code: there are no model or texture files.
+
+| File | What it does |
+| --- | --- |
+| `src/gfx.js` | Renderer, quality tiers, ambient occlusion, bloom, depth blur, colour grading, day-to-night moods, the model kit |
+| `src/world.js` | The village: ground, wind-blown grass, water, houses, trees, props, sky |
+| `src/models.js` | Hero, enemies, dragon, weapons, pickups |
+| `src/fx.js` | Slashes, shockwaves, telegraphs, lightning, fire, smoke, debris |
+| `src/main.js` | Game rules, input, camera, HUD |
+
+The Graphics button (title and pause screens) switches between Auto, Low, Medium, High and Ultra. Auto starts at Medium on touch devices and High elsewhere, and steps down if frames stay slow.
+
 ## iPhone / iPad app (Capacitor)
 
 The `ios/` folder is a native Xcode project (Capacitor 9, Swift Package Manager, no CocoaPods) that wraps the game in a full-screen app with its own icon. It works offline.
@@ -46,7 +59,7 @@ With the dist server running on port 8765:
 ```sh
 node qa/qa.js [screenshot-dir]
 ```
-Runs 43 automated checks in headless Chromium (Playwright): every weapon and skill, pickups, full 10-wave runs with each weapon, bosses, pause, game over and retry, touch controls, and error and leak checks.
+Runs its checks in five parallel headless Chromium windows (Playwright): every weapon and skill, pickups, full 10-wave runs with each weapon, bosses, pause, game over and retry, touch controls, every graphics tier, and error and leak checks. Pass a part number (1-5) after the screenshot folder to run one part.
 
 ## Credits
 - [three.js](https://github.com/mrdoob/three.js) for rendering

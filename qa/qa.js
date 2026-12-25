@@ -1,8 +1,16 @@
-// Automated QA for Lanternfall. Run: node qa/qa.js  (serves dist/ on :8765 first)
+// Automated QA for Lanternfall. Serve dist/ on :8765, then: node qa/qa.js [screenshot-dir] [part]
+// Without a part number, all five parts run side by side in their own browsers.
 const { chromium } = require('playwright');
 const OUT = process.argv[2] || '/tmp/claude-0/s/625558229521/scratchpad/shots';
 require('fs').mkdirSync(OUT, { recursive: true });
 
+const PARTS = 5, part = +process.argv[3] || 0;
+if (!part) {
+  const { spawn } = require('child_process'); let left = PARTS, code = 0, pass = 0, total = 0;
+  for (let i = 1; i <= PARTS; i++) { let out = ''; const c = spawn(process.execPath, [__filename, OUT, i], { env: process.env }); c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { out += d; });
+    c.on('close', k => { console.log(`--- part ${i}\n${out.trim()}`); code = code || k; pass += (out.match(/^PASS/gm) || []).length; total += (out.match(/^(PASS|FAIL)/gm) || []).length; if (!--left) { console.log(`\nTOTAL ${pass}/${total} passed`); process.exit(code); } }); }
+  return;
+}
 const results = [];
 const check = (name, ok, info = '') => { results.push({ name, ok, info }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); };
 
@@ -12,12 +20,15 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|net::/.test(m.text())) errors.push('console: ' + m.text()); });
+  // game logic is tested on Low so the software renderer keeps up; part 5 renders every tier
+  await page.addInitScript(() => { try { localStorage.setItem('lanternfall.gfx', 'low'); } catch (e) { /* about:blank */ } });
   await page.goto('http://localhost:8765/index.html');
   await page.waitForFunction(() => window.__game && !document.getElementById('loading'), null, { timeout: 30000 });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${OUT}/01-title.png` });
   check('title screen visible', await page.isVisible('#title'));
 
+  if (part === 1) {
   // --- weapon pick + start
   await page.click('.wpick[data-w="bow"]');
   check('bow selectable on title', await page.evaluate(() => __game.S.startWeapon === 'bow'));
@@ -27,7 +38,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   check('run starts on wave 1', await page.evaluate(() => __game.S.wave === 1 && !document.getElementById('hud').hidden));
 
   // --- real-time play with keyboard for a few seconds
-  await page.keyboard.down('KeyD'); await page.waitForTimeout(700); await page.keyboard.up('KeyD');
+  await page.keyboard.down('KeyD'); await page.waitForFunction(() => __game.P.x > 1, null, { timeout: 20000 }).catch(() => {}); await page.keyboard.up('KeyD'); // software rendering is slow, so wait for distance, not time
   const moved = await page.evaluate(() => __game.P.x);
   check('keyboard moves hero', moved > 1, `x=${moved.toFixed(2)}`);
   const d0 = await page.evaluate(() => __game.P.dashCd);
@@ -48,6 +59,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.click('#resumeBtn');
   check('resume', await page.evaluate(() => !__game.S.paused));
 
+  }
+
+  if (part === 2) {
   // --- every weapon attacks and damages
   for (const w of ['sword', 'bow', 'hammer', 'daggers', 'staff', 'spear']) {
     const r = await page.evaluate((w) => {
@@ -121,8 +135,10 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const bossW = await page.evaluate(() => __game.WAVES.map(w => !!w.boss));
   check('each wave brings more enemies (excluding boss waves)', sizes.every((s, i) => i === 0 || s >= sizes[i - 1] || bossW[i]), sizes.join(','));
 
+  }
+
   // --- full runs: every starting weapon to victory (autopilot + god mode)
-  for (const w of ['sword', 'bow', 'hammer', 'daggers', 'staff', 'spear']) {
+  for (const w of part === 3 ? ['sword', 'bow', 'hammer'] : part === 4 ? ['daggers', 'staff', 'spear'] : []) {
     const r = await page.evaluate((w) => {
       const g = __game; g.start(w);
       const t0 = performance.now();
@@ -133,6 +149,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     check(`full run with ${w} reaches victory`, r.phase === 'won' && r.err === 0, `wave ${r.wave}, ${r.kills} kills, game time ${r.time}s, sim ${r.ms}ms, scene ${r.scene}`);
   }
 
+  if (part === 2) {
   // --- leak check: scene object count stable across runs
   const leak = await page.evaluate(() => {
     const g = __game; g.start('sword'); const a = g.sceneCount();
@@ -141,6 +158,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   });
   check('no scene leaks between runs', Math.abs(leak.a - leak.b) <= 2, `${leak.a} vs ${leak.b}`);
 
+  }
+
+  if (part === 4) {
   // --- boss visuals (real-time) wave 5 & 10
   await page.evaluate(() => { const g = __game; g.start('sword'); g.S.god = true; g.give('dragon', 3); g.give('orbs', 2); g.giveWeapon('sword', 4); g.jumpWave(5); });
   await page.waitForFunction(() => __game.enemies.some(e => e.type === 'ogre' && e.spawnT <= 0), null, { timeout: 60000 }).catch(() => {});
@@ -156,6 +176,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const bossRun = await page.evaluate(() => { const g = __game; const r = g.sim(40, { god: true, bot: true, fx: true }); return { ...r, err: g.S.errors }; });
   check('boss fight simulated without errors', bossRun.err === 0, JSON.stringify(bossRun));
 
+  }
+
+  if (part === 1) {
   // --- game over & retry
   await page.evaluate(() => { const g = __game; g.start('sword'); g.jumpWave(3); g.S.god = false; g.P.hp = 5; g.P.inv = 0; g.hurt(999, g.P.x + 1, g.P.z); });
   await page.waitForTimeout(1600);
@@ -174,9 +197,24 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.click('#titleBtn');
   check('back to title', await page.isVisible('#title'));
 
+  }
+
+  if (part === 5) {
+  // --- every graphics tier draws, and the button cycles and remembers
+  if (part === 5) {
+    for (const t of ['low', 'medium', 'high', 'ultra']) {
+      const r = await page.evaluate(t => { const g = __game; g.setQuality(t); if (g.S.phase === 'title') { g.start('sword'); g.S.god = true; g.jumpWave(6); g.sim(4, { fx: true }); } const e0 = g.S.errors; g.render(); const gl = document.getElementById('c').getContext('webgl2'), px = new Uint8Array(4 * 64); gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 1, 8, 8, gl.RGBA, gl.UNSIGNED_BYTE, px); return { lit: px.some((v, i) => i % 4 < 3 && v > 8), err: g.S.errors - e0, gl: gl.getError(), ...g.info() }; }, t);
+      check(`graphics tier ${t} renders`, r.lit && r.err === 0 && r.gl === 0 && r.tier === t, `${r.calls} draws, ${Math.round(r.triangles / 1000)}k triangles`);
+    }
+    await page.evaluate(() => { __game.setQuality('ultra'); if (!__game.S.paused) __game.togglePause(true); });
+    await page.click('#pause .gfxBtn');
+    check('graphics button cycles and is saved', await page.evaluate(() => __game.Q.mode === 'auto' && localStorage.getItem('lanternfall.gfx') === 'auto'));
+  }
+
   // --- mobile layout + touch joystick
+  await page.goto('about:blank');
   const m = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
-  const mp = await m.newPage();
+  const mp = await m.newPage(); await mp.addInitScript(() => localStorage.setItem('lanternfall.gfx', 'medium'));
   mp.on('pageerror', e => errors.push('mobile pageerror: ' + e.message));
   await mp.goto('http://localhost:8765/index.html');
   await mp.waitForFunction(() => window.__game && !document.getElementById('loading'));
@@ -189,6 +227,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   const tp = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y, id: 1 }] });
   await tp('touchStart', 200, 500); for (let i = 1; i <= 6; i++) { await tp('touchMove', 200 + i * 10, 500); await mp.waitForTimeout(60); }
   await mp.waitForTimeout(500);
+  await mp.waitForFunction(() => __game.P.x > 1, null, { timeout: 20000 }).catch(() => {});
   const mx = await mp.evaluate(() => __game.P.x);
   await tp('touchEnd');
   check('touch joystick moves hero', mx > 1, `x=${mx.toFixed(2)}`);
@@ -196,6 +235,8 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await mp.screenshot({ path: `${OUT}/10-mobile-play.png` });
   const ovf = await mp.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   check('no horizontal overflow on phone', ovf);
+
+  }
 
   check('no page/console errors', errors.length === 0, errors.slice(0, 5).join(' | '));
   const fails = results.filter(r => !r.ok);
