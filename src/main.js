@@ -326,7 +326,7 @@ function doAttack(target) {
         const a = ang + offs[i % offs.length];
         later(i * 0.1, () => {
           hitCone(P.x, P.z, a, range, W.arc, dmg * (i ? 0.8 : 1), W.kb, {});
-          slashFX(P.x, P.z, a, range, W.arc + 0.5, i ? 0xffc04d : col, 1.05 + i * 0.12, i % 2 ? 1 : -1, i % 2 ? 0.12 : -0.08);
+          slashFX(P.x, P.z, a, range, W.arc + 0.5, i ? 0xffc04d : col, 1.05 + i * 0.12, i % 2 ? 1 : -1, i % 2 ? 0.12 : -0.08, P);
           if (i) sfx('swingSword', undefined, 0, { rate: 1.1 + i * 0.05, vol: 0.75 });
         });
       }
@@ -351,7 +351,7 @@ function doAttack(target) {
     }
     case 'daggers': {
       const used = new Set([target]);
-      const stab = (a) => { hitCone(P.x, P.z, a, W.range, W.arc, dmg, W.kb, { crit: W.crit }); slashFX(P.x, P.z, a, W.range, W.arc + 0.35, col, 1.1, P.animAlt ? 1 : -1, P.animAlt ? 0.4 : -0.4); };
+      const stab = (a) => { hitCone(P.x, P.z, a, W.range, W.arc, dmg, W.kb, { crit: W.crit }); slashFX(P.x, P.z, a, W.range, W.arc + 0.35, col, 1.1, P.animAlt ? 1 : -1, P.animAlt ? 0.4 : -0.4, P); };
       stab(ang);
       for (let i = 1; i <= extra; i++) {
         const t = nearest(P.x, P.z, W.aim + 1, used); if (t) used.add(t);
@@ -1350,6 +1350,12 @@ $('retryWave').addEventListener('click', () => { sfx('tap'); const cp = S.checkp
 $('titleBtn').addEventListener('click', () => { sfx('tap'); toTitle(); });
 document.querySelectorAll('.muteBtn').forEach(b => b.addEventListener('click', () => { audio.set('sfx', !audio.opt.sfx); soundLabels(); sfx('tap'); }));
 document.querySelectorAll('.musicBtn').forEach(b => b.addEventListener('click', () => { sfx('tap'); audio.set('music', !audio.opt.music); soundLabels(); }));
+// some apps show this page in a frame taller than the screen: measure what is really visible and keep the controls inside it
+if ('IntersectionObserver' in window) {
+  const probe = $('probe'); let cut = 0;
+  const io = new IntersectionObserver(es => { const e = es[es.length - 1], r = e.intersectionRect; if (!r.height) return; const c = Math.round(Math.max(0, e.boundingClientRect.bottom - r.bottom)), v = c > 4 && c < window.innerHeight * 0.4 ? c : 0; if (v !== cut) { cut = v; document.documentElement.style.setProperty('--cut', v + 'px'); } }, { threshold: [...Array(101)].map((_, i) => i / 100) });
+  const look = () => { io.unobserve(probe); io.observe(probe); }; look(); window.addEventListener('resize', look); setInterval(look, 2000);
+}
 if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
 
 /* =========================================================

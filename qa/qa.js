@@ -249,6 +249,21 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   }
 
   if (part === 5) {
+    // some graphics chips give invalid numbers where others do not: plant some and make sure they cannot spread
+    const blot = await page.evaluate(async () => {
+      const g = __game, frames = () => new Promise(r => setTimeout(r, 50)); g.setQuality('medium'); g.start('sword'); g.S.god = true; g.S.queue = []; window.requestAnimationFrame = () => 0; await frames(); g.sim(2.5, { bot: false, fx: true }); g.togglePause(true); for (let i = 0; i < 90; i++) g.render(); // camera at rest
+      const gl = document.getElementById('c').getContext('webgl2'), W = gl.drawingBufferWidth, H = gl.drawingBufferHeight, read = () => { g.render(); g.render(); const d = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; };
+      const a = read(); let src; g.scene.traverse(o => { if (!src && o.isMesh && o.material.isShaderMaterial && o.material.transparent) src = o; });
+      const m = src.clone(); m.material = src.material.clone(); m.material.vertexShader = 'void main(){gl_Position=vec4(position.xy*.04,0.,1.);}'; m.material.fragmentShader = 'uniform float zz;void main(){gl_FragColor=vec4(vec3(sqrt(-1.-zz)),1.);}'; m.material.uniforms = { zz: { value: 0 } }; m.material.depthTest = false; m.material.side = 2; m.geometry = src.geometry.clone(); const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, i % 2 ? 1 : -1, i % 3 ? 1 : -1, 0); m.frustumCulled = false; m.visible = true; m.renderOrder = 999; g.scene.add(m);
+      const b = read(); g.scene.remove(m); let bad = 0, in_ = 0; for (let i = 0; i < a.length; i += 4) { const x = (i / 4) % W / W * 2 - 1, y = Math.floor(i / 4 / W) / H * 2 - 1, df = Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); if (Math.abs(x) < 0.06 && Math.abs(y) < 0.06) { if (df > 12) in_++; } else if (df > 90) bad++; }
+      return { bad, planted: in_ };
+    });
+    check('invalid pixels cannot spread', blot.planted > 0 && blot.bad < 50, JSON.stringify(blot));
+    await page.reload(); await page.waitForFunction(() => window.__game && !document.getElementById('loading'), null, { timeout: 30000 });
+    // shown in a frame taller than the screen, the dash button must stay visible
+    const pf = await browser.newPage({ viewport: { width: 390, height: 700 }, hasTouch: true }); await pf.setContent('<body style="margin:0;height:100vh;overflow:hidden"><iframe src="http://localhost:8765/index.html" style="border:0;width:390px;height:790px"></iframe>', { waitUntil: 'commit' });
+    const fr = pf.frames()[1] || await pf.waitForEvent('frameattached'); await fr.waitForFunction(() => window.__game && !document.getElementById('loading'), null, { timeout: 30000 }); await fr.evaluate(() => { document.body.classList.add('touch'); __game.start('sword'); }); await pf.waitForTimeout(2600);
+    const db = await fr.evaluate(() => document.getElementById('dashBtn').getBoundingClientRect().bottom); check('dash button stays on screen in a tall frame', db > 0 && db < 690, `bottom ${db} of 700`); await pf.close();
   // --- every graphics tier draws, and the button cycles and remembers
   if (part === 5) {
     for (const t of ['low', 'medium', 'high', 'ultra']) {

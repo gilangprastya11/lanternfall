@@ -17,6 +17,7 @@ vN=normalize(normalMatrix*normal);vV=normalize(-mv.xyz);gl_Position=projectionMa
 if(uBias>0.){vec4 q=mv;q.z+=uBias;q=projectionMatrix*q;gl_Position.z=q.z/q.w*gl_Position.w;}}`;
 const FS = `uniform float uKind,uP,uO,uTime,uSeed;uniform vec3 uC;uniform vec4 uA;uniform sampler2D uNoise;varying vec2 vUv;varying vec3 vN,vV;
 vec4 nz(vec2 p){return texture2D(uNoise,p);}
+float pw(float x,float e){return pow(max(x,0.),e);} // pow of a negative is not a number on Apple chips
 void main(){vec2 q=(vUv-.5)*2.;float r=length(q),an=atan(q.x,q.y),a=0.,k=0.;vec3 c=uC;float t=uTime;
 if(uKind<.5){a=exp(-r*r*5.)*.75+exp(-r*r*40.)*.7;a*=smoothstep(1.,.75,r);c*=1.1;}
 else if(uKind<1.5){ // shockwave
@@ -32,15 +33,15 @@ else if(uKind<5.5){ // frost field
  vec4 n=nz(q*uA.x*.055+uSeed);float cr=1.-smoothstep(0.,.11,n.b);float rim=smoothstep(.72,.98,r)*smoothstep(1.,.985,r);float sp=0.;for(int i=0;i<6;i++){float b=float(i)*1.0472+t*.12;vec2 d=vec2(sin(b),cos(b));float u=dot(q,d),v=abs(dot(q,vec2(d.y,-d.x)));sp+=smoothstep(.016,.004,v)*step(0.,u)*.7;float f=fract(u*5.);sp+=smoothstep(.02,.006,abs(v-(.5-f)*.18))*step(.1,u)*step(f,.5)*.6;}
  a=(.08+cr*.32*smoothstep(.1,.8,r)+rim*.75+sp*.28)*smoothstep(1.,.97,r);c*=1.15;k=.15;}
 else if(uKind<6.5){ // rune ring
- float ri=smoothstep(.03,.0,abs(r-.95))+smoothstep(.022,0.,abs(r-.74));float se=an*uA.x/6.2832+t*.12;float id=floor(se),f=fract(se);float g=step(.2,f)*step(f,.8)*step(.79,r)*step(r,.9)*step(.5,nz(vec2(id*.137+f*.22,r*.9+id*.31)+uSeed).g);a=ri*.8+g*.8+exp(-pow((r-.85)*5.,2.))*.13;a*=smoothstep(1.,.98,r);c*=1.35;}
+ float ri=smoothstep(.03,.0,abs(r-.95))+smoothstep(.022,0.,abs(r-.74));float se=an*uA.x/6.2832+t*.12;float id=floor(se),f=fract(se);float g=step(.2,f)*step(f,.8)*step(.79,r)*step(r,.9)*step(.5,nz(vec2(id*.137+f*.22,r*.9+id*.31)+uSeed).g);a=ri*.8+g*.8+exp(-(r-.85)*(r-.85)*25.)*.13;a*=smoothstep(1.,.98,r);c*=1.35;}
 else if(uKind<7.5){ // scorched, cracked earth
- vec4 n=nz(q*uA.x*.045+uSeed);float cr=1.-smoothstep(0.,.075,n.b);float m=smoothstep(1.,.25,r+(n.g-.5)*.7);float heat=pow(1.-uP,3.);float dark=m*(.42+cr*.5)*smoothstep(1.,.6,uP);vec3 g=uC*cr*m*heat*3.;gl_FragColor=vec4(g+vec3(.055,.04,.03)*dark,dark);
+ vec4 n=nz(q*uA.x*.045+uSeed);float cr=1.-smoothstep(0.,.075,n.b);float m=smoothstep(1.,.25,r+(n.g-.5)*.7);float heat=pw(1.-uP,3.);float dark=m*(.42+cr*.5)*smoothstep(1.,.6,uP);vec3 g=uC*cr*m*heat*3.;gl_FragColor=vec4(g+vec3(.055,.04,.03)*dark,dark);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 return;}
 else if(uKind<8.5){ // blade swoosh: x along the arc, y outwards
  float x=vUv.x;float head=uP*1.5;float tail=head-.95;float along=smoothstep(tail,head-.06,x)*smoothstep(head+.015,head-.01,x);
- float taper=pow(sin(clamp(vUv.x,0.,1.)*3.1416),.55);float n=nz(vec2(x*.32-uP*.3,vUv.y*.75)+uSeed).g,n2=nz(vec2(x*.12,vUv.y*2.2)+uSeed).g;float body=smoothstep(1.-taper*.98,1.-taper*.98+.5,vUv.y);float edge=smoothstep(.80,.95,vUv.y)*smoothstep(1.,.965,vUv.y);
+ float taper=pw(sin(clamp(vUv.x,0.,1.)*3.14159),.55);float n=nz(vec2(x*.32-uP*.3,vUv.y*.75)+uSeed).g,n2=nz(vec2(x*.12,vUv.y*2.2)+uSeed).g;float body=smoothstep(1.-taper*.98,1.-taper*.98+.5,vUv.y);float edge=smoothstep(.80,.95,vUv.y)*smoothstep(1.,.965,vUv.y);
  a=along*(body*(.10+1.1*smoothstep(.42,.62,n2)*smoothstep(.25,.7,n))+edge*1.5*taper);a*=1.-smoothstep(.55,1.,uP);c=mix(c*c,vec3(1.),edge*.6)*(.95+edge*1.3);}
 else if(uKind<9.5){ // thrust lance
  float y=vUv.y;float w=(1.-y)*.75+.1;float x=abs(q.x)/w;float n=nz(vec2(q.x*.5,y*.35-uP*1.1)+uSeed).g;a=smoothstep(1.,.2,x)*smoothstep(.25,.7,n+.2*(1.-x))*smoothstep(0.,.25,y)*smoothstep(uP*3.,uP*3.-.5,y-.0)+smoothstep(.28,0.,x)*smoothstep(1.,.9,y)*.9;a*=(1.-uP);c=mix(c,vec3(1.),smoothstep(.3,0.,x)*.7)*1.7;}
@@ -49,12 +50,12 @@ else if(uKind<10.5){ // lightning
  for(int i=0;i<3;i++){float f=float(i),y0=.32+f*.2;float b=d+(y0-y)*(mod(f,2.)<.5?1.1:-1.2)+(nz(vec2(s+f,y*1.1)).g-.5)*.25;a+=min(.0045/(abs(q.x-b)+.003),1.4)*step(y,y0)*step(y0-.26,y);}
  a*=(1.-uP)*(1.-uP*.3)*smoothstep(1.,.85,y);c=mix(c,vec3(1.),smoothstep(.6,2.,a))*2.2;}
 else if(uKind<11.5){ // loot pillar
- float x=abs(q.x);float n=nz(vec2(q.x*.25,vUv.y*.25-t*.12)+uSeed).g;a=(exp(-x*x*9.)*.5+exp(-x*x*90.)*.7)*pow(1.-vUv.y,1.5)*(.6+.9*n)*smoothstep(1.,.8,x);c*=1.6;}
+ float x=abs(q.x);float n=nz(vec2(q.x*.25,vUv.y*.25-t*.12)+uSeed).g;a=(exp(-x*x*9.)*.5+exp(-x*x*90.)*.7)*pw(1.-vUv.y,1.5)*(.6+.9*n)*smoothstep(1.,.8,x);c*=1.6;}
 else if(uKind<12.5){ // ward bubble
- float f=1.-abs(dot(normalize(vN),normalize(vV)));vec4 n=nz(vUv*vec2(2.2,1.1)*.42+vec2(t*.01,0.));float hx=1.-smoothstep(0.,.07,n.b);a=pow(f,2.6)*.9+hx*(.12+.5*f)*(.55+.45*sin(t*3.+n.a*20.))+.03;c*=1.35;}
+ float f=1.-abs(dot(normalize(vN),normalize(vV)));vec4 n=nz(vUv*vec2(2.2,1.1)*.42+vec2(t*.01,0.));float hx=1.-smoothstep(0.,.07,n.b);a=pw(f,2.6)*.9+hx*(.12+.5*f)*(.55+.45*sin(t*3.+n.a*20.))+.03;c*=1.35;}
 else { // projectile streak, head at y=1
  float y=vUv.y,x=abs(q.x)/(.12+.88*y);a=smoothstep(1.,0.,x)*y*y*smoothstep(1.,.93,y);c=mix(c,vec3(1.),smoothstep(.35,0.,x)*.7)*1.7;}
-a*=uO;if(a<.003)discard;gl_FragColor=vec4(c*a,min(a,1.)*k);
+a*=uO;if(!(a>.003))discard;gl_FragColor=vec4(c*a,min(a,1.)*k);
 #include <tonemapping_fragment>
 #include <colorspace_fragment>
 }`;
@@ -84,10 +85,10 @@ export function addFx(obj, dur, upd) { if (live.sim) { releaseAll(obj); return; 
 export function updateFx(dt) { const L = live.fxs; for (let i = L.length - 1; i >= 0; i--) { const f = L[i]; f.t += dt; const p = Math.min(1, f.t / f.dur); f.upd(f.obj, p); if (p >= 1) { scene.remove(f.obj); releaseAll(f.obj); L.splice(i, 1); } } }
 export function clearFx() { live.fxs.forEach(f => { scene.remove(f.obj); releaseAll(f.obj); }); live.fxs.length = 0; }
 
-export function slashFX(x, z, ang, radius, sweep, color = 0xffffff, y = 1.0, dir = 1, tilt = 0) {
+export function slashFX(x, z, ang, radius, sweep, color = 0xffffff, y = 1.0, dir = 1, tilt = 0, follow = null) {
   if (live.sim) return; const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.order = 'YXZ'; g.rotation.set(0, ang, tilt);
   for (let i = 0; i < 2; i++) { const m = fxMesh(K.SLASH, color, i ? 0.55 : 1); m.userData.u.uA.value.set(sweep * dir * (1.12 - i * 0.12), 0.34, 0.14, 0); m.scale.setScalar(radius * (i ? 0.84 : 1.06)); m.position.y = -i * 0.16; g.add(m); }
-  addFx(g, 0.3, (o, p) => o.children.forEach((m, i) => setP(m, Math.max(0, p - i * 0.06))));
+  addFx(g, 0.3, (o, p) => { if (follow) { o.position.x = follow.x; o.position.z = follow.z; } o.children.forEach((m, i) => setP(m, Math.max(0, p - i * 0.06))); });
 }
 export function ringFX(x, z, r, color, dur = 0.4, y = 0.1) { if (live.sim) return; const m = fxMesh(K.SHOCK, color); m.position.set(x, y, z); m.scale.setScalar(r * 1.05); addFx(m, dur, (o, p) => setP(o, easeOut(p))); }
 export function scorchFX(x, z, r, color = 0xff5a1a, dur = 5) { if (live.sim) return; if (live.fxs.filter(f => f.scorch).length > 12) return; const m = fxMesh(K.SCORCH, color); m.userData.u.uA.value.x = r; m.position.set(x, 0.045, z); m.scale.setScalar(r); addFx(m, dur, setP); live.fxs[live.fxs.length - 1].scorch = true; }

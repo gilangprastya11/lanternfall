@@ -17,10 +17,11 @@
 @font-face{font-family:Nunito;font-weight:500;font-display:swap;src:url(fonts/nunito-latin-500-normal.woff2) format('woff2')}
 @font-face{font-family:Nunito;font-weight:700;font-display:swap;src:url(fonts/nunito-latin-700-normal.woff2) format('woff2')}
 @font-face{font-family:Nunito;font-weight:800;font-display:swap;src:url(fonts/nunito-latin-800-normal.woff2) format('woff2')}
-:root{--st:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-right,0px);--sb:env(safe-area-inset-bottom,0px);--sl:env(safe-area-inset-left,0px);--pad:14px;
+:root{--st:env(safe-area-inset-top,0px);--sr:env(safe-area-inset-right,0px);--cut:0px;--sb:calc(env(safe-area-inset-bottom,0px) + var(--cut));--sl:env(safe-area-inset-left,0px);--pad:14px;
 color-scheme:dark;--ink:#fff6e4;--mute:#d6c9b0;--panel:rgba(24,18,20,.62);--solid:rgba(28,21,22,.94);--line:rgba(255,240,215,.14);--gold:#f2c14e;--red:#d8433a;--hp:#ee5257}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%;overflow:hidden;background:#1c1516;color:var(--ink);font:15px/1.4 Nunito,system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:none}
+#probe{position:fixed;inset:0;visibility:hidden;pointer-events:none}
 #c{position:fixed;inset:0;width:100%;height:100%;display:block}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
 button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
@@ -79,7 +80,7 @@ svg{width:100%;height:100%;display:block}
 /* touch controls */
 #stick{position:fixed;width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:50%;background:rgba(255,246,228,.08);border:1.5px solid rgba(255,246,228,.3);pointer-events:none}
 #knob{position:absolute;left:50%;top:50%;width:40px;height:40px;border-radius:50%;background:rgba(255,246,228,.5);transform:translate(-50%,-50%)}
-#dashBtn{--p:1;display:none;position:fixed;right:calc(20px + var(--sr));bottom:calc(24px + var(--sb));width:64px;height:64px;padding:19px;border-radius:50%;color:#dff2ff;background:conic-gradient(#9fd8ff calc(var(--p)*360deg),rgba(255,255,255,.18) 0) border-box;isolation:isolate}
+#dashBtn{--p:1;display:none;position:fixed;right:calc(20px + var(--sr));bottom:calc(64px + var(--sb));width:64px;height:64px;padding:19px;border-radius:50%;color:#dff2ff;background:conic-gradient(#9fd8ff calc(var(--p)*360deg),rgba(255,255,255,.18) 0) border-box;isolation:isolate}
 #dashBtn::before{content:"";position:absolute;inset:2.5px;border-radius:50%;background:rgba(34,38,50,.86);z-index:-1}
 #dashBtn.wait svg{opacity:.4}
 body.touch #hud:not([hidden]) ~ #dashBtn{display:block}
@@ -136,7 +137,7 @@ body.modal :is(#hud,#labels,#banner,#toasts,#dashBtn){visibility:hidden}
   #title{align-items:end;padding-left:calc(20px + var(--sl));background:linear-gradient(0deg,rgba(20,14,16,.86),rgba(20,14,16,.5) 32%,transparent 58%)}
   .tbox{width:100%;max-width:420px;margin:0 auto}
   .tbox h1{font-size:46px}
-  #toasts{bottom:calc(106px + var(--sb))}
+  #toasts{bottom:calc(146px + var(--sb))}
 }
 @media(max-height:520px){
   .tbox{gap:10px;width:290px}.tbox h1{font-size:40px}.lead{font-size:14px;margin:0}
@@ -152,6 +153,7 @@ body.modal :is(#hud,#labels,#banner,#toasts,#dashBtn){visibility:hidden}
 </style>
 </head>
 <body>
+<div id="probe" aria-hidden="true"></div>
 <div id="loading">Loading…</div>
 <canvas id="c" aria-label="Game view"></canvas>
 <div id="labels"></div>

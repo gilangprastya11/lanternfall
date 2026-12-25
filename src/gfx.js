@@ -266,9 +266,11 @@ const pass = (frag, uniforms, o = {}) => new THREE.ShaderMaterial({ uniforms, ve
 function blit(mat, target) { fsQuad.material = mat; renderer.setRenderTarget(target); renderer.render(fsScene, fsCam); }
 const v2 = () => ({ value: new THREE.Vector2() }), tx = () => ({ value: null });
 
-const downMat = pass(`uniform sampler2D t;uniform vec2 px;uniform float th;
-void main(){vec3 c=texture2D(t,vUv).rgb*4.;vec2 h=px;
-c+=texture2D(t,vUv+vec2(-h.x,-h.y)).rgb+texture2D(t,vUv+vec2(h.x,-h.y)).rgb+texture2D(t,vUv+vec2(-h.x,h.y)).rgb+texture2D(t,vUv+h).rgb;c/=8.;
+// a single invalid pixel would be smeared into a black and white blot by the glow, so every sample is checked bit by bit
+const OK = 'vec3 ok(vec3 c){uvec3 e=floatBitsToUint(c)&0x7f800000u;return any(equal(e,uvec3(0x7f800000u)))?vec3(0.):c;}\n';
+const downMat = pass(OK + `uniform sampler2D t;uniform vec2 px;uniform float th;
+void main(){vec3 c=ok(texture2D(t,vUv).rgb)*4.;vec2 h=px;
+c+=ok(texture2D(t,vUv+vec2(-h.x,-h.y)).rgb)+ok(texture2D(t,vUv+vec2(h.x,-h.y)).rgb)+ok(texture2D(t,vUv+vec2(-h.x,h.y)).rgb)+ok(texture2D(t,vUv+h).rgb);c/=8.;
 if(th>0.){c=min(c,vec3(14.));float l=max(c.r,max(c.g,c.b));c*=smoothstep(th,th*2.2,l);}
 gl_FragColor=vec4(c,1.);}`, { t: tx(), px: v2(), th: { value: 0 } });
 const upMat = pass(`uniform sampler2D t;uniform vec2 px;uniform float k;
@@ -290,11 +292,11 @@ gl_FragColor=vec4(clamp(1.-o*.115,0.,1.),p.z,0.,1.);}`, { ...depthU(), px: v2() 
 const aoBlur = pass(`uniform sampler2D t;uniform vec2 px;
 void main(){vec2 c=texture2D(t,vUv).rg;float s=0.,w=0.;for(int y=-1;y<=2;y++)for(int x=-1;x<=2;x++){vec2 q=texture2D(t,vUv+(vec2(x,y)-.5)*px).rg;float k=1./(1.+8.*abs(q.g-c.g));s+=q.r*k;w+=k;}gl_FragColor=vec4(s/w,c.g,0.,1.);}`, { t: tx(), px: v2() });
 export const GRADE = { exposure: { value: 1 }, sat: { value: 1.1 }, lift: { value: new THREE.Color(0, 0, 0) }, gain: { value: new THREE.Color(1, 1, 1) }, bloom: { value: 0.9 }, vig: { value: 0.35 }, hurt: { value: 0 }, dof: { value: new THREE.Vector3(22, 9, 1) } };
-const finalMat = pass(DEPTH + `uniform sampler2D t,b,h1,h2,ao;uniform float exposure,sat,bloom,vig,hurt,uTime,useAo;uniform vec3 lift,gain,dof;
+const finalMat = pass(DEPTH + OK + `uniform sampler2D t,b,h1,h2,ao;uniform float exposure,sat,bloom,vig,hurt,uTime,useAo;uniform vec3 lift,gain,dof;
 vec3 aces(vec3 x){const mat3 A=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777),B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);x=A*x;x=(x*(x+.0245786)-.000090537)/(x*(.983729*x+.4329510)+.238081);return clamp(B*x,0.,1.);}
 void main(){vec2 q=vUv-.5;float z=vz(vUv);
-vec3 c=texture2D(t,vUv).rgb;
-if(useAo>.5){float o=texture2D(ao,vUv).r;c*=mix(vec3(.16,.13,.24),vec3(1.),o);}
+vec3 c=texture2D(t,vUv).rgb;if(any(equal(floatBitsToUint(c)&0x7f800000u,uvec3(0x7f800000u))))c=ok(texture2D(h1,vUv).rgb);
+if(useAo>.5){float o=clamp(texture2D(ao,vUv).r,0.,1.);c*=mix(vec3(.16,.13,.24),vec3(1.),o);}
 float co=max(smoothstep(dof.y*.55,dof.y*1.6,abs(z-dof.x)),smoothstep(.30,.56,abs(q.y))*.75)*dof.z;
 c=mix(c,mix(texture2D(h1,vUv).rgb,texture2D(h2,vUv).rgb,smoothstep(.4,1.,co)),smoothstep(0.,.45,co));
 c+=texture2D(b,vUv).rgb*bloom;
