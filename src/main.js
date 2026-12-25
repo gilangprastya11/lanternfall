@@ -190,8 +190,8 @@ function syncOrbs() {
   while (orbMeshes.length > n) { const g = orbMeshes.pop(); hero.orbs.remove(g); releaseAll(g); }
 }
 hero.orbs = new THREE.Group(); scene.add(hero.orbs);
-const frostField = fxMesh(K.FROST, 0x9fe4ff, 1); frostField.visible = false; scene.add(frostField);
-const ward = fxMesh(K.WARD, 0x6ff0f0, 1); ward.visible = false; scene.add(ward);
+const frostField = fxMesh(K.FROST, 0x6fc4f0, 0.5); frostField.visible = false; scene.add(frostField);
+const ward = fxMesh(K.WARD, 0x5fdce8, 0.6); ward.visible = false; scene.add(ward);
 const dragon = buildDragon();
 const flap = (d, a, o) => { d.wl.rotation.z = -a; d.wr.rotation.z = a; d.wl.userData.o.rotation.z = -o; d.wr.userData.o.rotation.z = o; };
 
@@ -202,11 +202,14 @@ const labelsEl = $('labels');
 const nums = [];
 for (let i = 0; i < 60; i++) { const d = document.createElement('div'); d.className = 'num'; d.style.display = 'none'; labelsEl.appendChild(d); nums.push({ el: d, life: 0, x: 0, y: 0, z: 0 }); }
 let numNext = 0;
-function dmgNumber(x, y, z, v, crit, color) {
+function dmgNumber(x, y, z, v, crit, color, owner = null) {
   if (S.sim) return;
+  if (owner && owner.num && owner.num.owner === owner && owner.num.life > 0.3) { // rapid hits add up in one number
+    const n = owner.num; n.sum += v; n.el.textContent = n.sum; if (crit) n.el.className = 'num crit'; n.life = 0.6; n.x = x; n.z = z; n.y = Math.min(n.y, y + 0.7); return;
+  }
   const n = nums[numNext]; numNext = (numNext + 1) % nums.length;
   n.el.textContent = v; n.el.className = 'num' + (crit ? ' crit' : '') + (color ? ' ' + color : '');
-  n.el.style.display = 'block'; n.life = 0.75; n.x = x + rand(-0.3, 0.3); n.y = y; n.z = z + rand(-0.3, 0.3);
+  n.el.style.display = 'block'; n.life = 0.75; n.x = x; n.y = y; n.z = z; n.sum = v; n.owner = owner; if (owner) owner.num = n;
 }
 const _p = new THREE.Vector3();
 function toScreen(x, y, z) { _p.set(x, y, z).project(camera); return [(_p.x + 1) / 2 * window.innerWidth, (1 - _p.y) / 2 * window.innerHeight, _p.z < 1]; }
@@ -319,7 +322,7 @@ function dmgEnemy(e, base, kb, dx, dz, opts = {}) {
   const len = Math.hypot(dx, dz) || 1;
   e.kx += dx / len * kb / e.mass; e.kz += dz / len * kb / e.mass;
   if (opts.stun) e.stun = Math.max(e.stun, opts.stun * (e.boss ? 0.12 : 1));
-  dmgNumber(e.x, e.h + 0.2, e.z, d, crit, opts.col);
+  dmgNumber(e.x, e.h + 0.2, e.z, d, crit, opts.col, e);
   if (crit) sfx.crit(); else sfx.hit();
   if (!S.sim && opts.crit !== 0) {
     const hx = e.x - dx / len * e.r * 0.6, hz = e.z - dz / len * e.r * 0.6;
@@ -1199,7 +1202,7 @@ function updateTimers(dt) {
    UI
    ========================================================= */
 const screens = ['title', 'boon', 'pause', 'over'];
-function showScreen(id) { screens.forEach(s => { $(s).hidden = s !== id; }); }
+function showScreen(id) { document.body.classList.toggle('modal', !!id); screens.forEach(s => { $(s).hidden = s !== id; }); }
 let bannerT = 0;
 function banner(title, sub, dur = 2, small = false) {
   if (S.sim) return;
@@ -1212,32 +1215,33 @@ function toast(text, ic, color) {
   const t = document.createElement('div'); t.className = 'toast';
   t.innerHTML = `<i style="color:${color || '#f2c14e'}">${icon(ic)}</i><span>${esc(text)}</span>`;
   const box = $('toasts'); box.appendChild(t);
-  while (box.children.length > 4) box.firstChild.remove();
-  setTimeout(() => t.classList.add('out'), 2200); setTimeout(() => t.remove(), 2700);
+  while (box.children.length > 1) box.firstChild.remove();
+  setTimeout(() => t.classList.add('out'), 1500); setTimeout(() => t.remove(), 1900);
 }
 function renderSkills() {
-  $('skills').innerHTML = SKILL_KEYS.filter(k => L(k)).map(k => `<div class="chip" title="${esc(SKILLS[k].name)}" style="--c:${SKILLS[k].color}">${icon(k)}<b>${L(k)}</b></div>`).join('');
+  $('skills').innerHTML = SKILL_KEYS.filter(k => L(k)).map(k => `<div class="chip" ${k === 'shield' ? 'id="ward"' : ''} title="${esc(SKILLS[k].name)}" style="--c:${SKILLS[k].color}">${icon(k)}<b>${L(k)}</b></div>`).join('');
 }
 function updateWeaponCard() {
   const { type, lvl } = P.weapon;
-  $('weaponCard').innerHTML = `<i>${icon(type)}</i><div><b>${esc(WEAPONS[type].name)}</b><span>Lv ${lvl}${lvl >= W_MAX ? ' (max)' : ''}</span></div>`;
+  $('weaponCard').innerHTML = `<div class="chip" title="${esc(WEAPONS[type].name)}">${icon(type)}<b>${lvl}</b></div>`;
 }
 const hudCache = {};
 function setText(id, v) { if (hudCache[id] !== v) { hudCache[id] = v; $(id).textContent = v; } }
 function setW(id, v) { const s = (v * 100).toFixed(1) + '%'; if (hudCache[id] !== s) { hudCache[id] = s; $(id).style.width = s; } }
 function fmtTime(t) { t = Math.floor(t); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }
 function updateHUD(dt) {
-  setW('hpFill', P.hp / P.maxHp); setText('hpTxt', `${Math.ceil(P.hp)} / ${P.maxHp}`);
+  setW('hpFill', P.hp / P.maxHp); setText('hpTxt', Math.ceil(P.hp));
   setText('waveTxt', `Wave ${Math.max(1, S.wave)} / ${WAVES.length}`);
   const left = S.queue.length + pending.length + living().length + (S.bossSpawned ? 0 : 1);
   setW('waveFill', S.waveTotal ? 1 - left / S.waveTotal : 0);
-  setText('leftTxt', S.phase === 'cleared' ? 'Cleared' : `${left} left`);
-  setText('timeTxt', fmtTime(S.time)); setText('killTxt', `${S.kills} kills`);
-  const sh = $('ward'); const showWard = L('shield') > 0; sh.hidden = !showWard;
-  if (showWard) { sh.classList.toggle('ready', P.shieldReady); }
+
+
+  const sh = $('ward'); if (sh) sh.classList.toggle('ready', P.shieldReady);
+
   setW('dashFill', 1 - P.dashCd / 1.1);
+  const dp = (1 - P.dashCd / 1.1).toFixed(2); if (hudCache.dp !== dp) { hudCache.dp = dp; $('dashBtn').style.setProperty('--p', dp); $('dashBtn').classList.toggle('wait', P.dashCd > 0); }
   const b = S.boss && !S.boss.dying ? S.boss : null;
-  $('boss').hidden = !b;
+  $('boss').hidden = !b || bannerT > 0; // the announcement and the bar never share the screen
   if (b) { setText('bossName', b.def.name); setW('bossFill', Math.max(0, b.hp / b.maxHp)); }
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('banner').className = ''; }
   $('hud').classList.toggle('low', P.hp / P.maxHp < 0.3);
@@ -1258,12 +1262,12 @@ function showBoon() {
     if (c.kind === 'skill') { const k = c.key, l = L(k); name = SKILLS[k].name; desc = SKILLS[k].desc(l + 1); lv = l ? `Lv ${l} → ${l + 1}` : 'New'; color = SKILLS[k].color; ic = k; }
     else if (c.kind === 'temper') { name = 'Temper ' + WEAPONS[P.weapon.type].name; desc = `+22% weapon damage and faster attacks (Lv ${P.weapon.lvl} → ${P.weapon.lvl + 1}).`; lv = 'Weapon'; color = '#f2c14e'; ic = 'temper'; }
     else { name = 'Feast'; desc = 'Fully restore your health.'; lv = 'Heal'; color = '#ff8fb1'; ic = 'feast'; }
-    return `<button class="card" id="boon${i}" style="--c:${color}"><span class="k">${i + 1}</span><i>${icon(ic)}</i><b>${esc(name)}</b><em>${esc(lv)}</em><p>${esc(desc)}</p></button>`;
+    return `<button class="card" id="boon${i}" style="--c:${color}"><i>${icon(ic)}</i><b>${esc(name)}</b><em>${esc(lv)}</em><p>${esc(desc)}</p></button>`;
   }).join('');
   S.boonChoices.forEach((c, i) => { $('boon' + i).onclick = () => chooseBoon(i); });
-  $('boonTitle').textContent = `Wave ${S.wave} cleared. Choose a boon`;
+  $('boonTitle').textContent = 'Choose a boon';
   showScreen('boon');
-  setTimeout(() => $('boon0') && $('boon0').focus({ preventScroll: true }), 50);
+  if (!document.body.classList.contains('touch')) setTimeout(() => $('boon0') && $('boon0').focus({ preventScroll: true }), 50);
 }
 function chooseBoon(i) {
   if (S.phase !== 'boon') return;
@@ -1278,7 +1282,7 @@ function chooseBoon(i) {
 function statsHTML() {
   const build = SKILL_KEYS.filter(k => L(k)).map(k => `<span class="chip" style="--c:${SKILLS[k].color}">${icon(k)}<b>${L(k)}</b></span>`).join('');
   return `<div class="stats"><div><b>${Math.min(S.wave, WAVES.length)}</b><span>wave</span></div><div><b>${S.kills}</b><span>kills</span></div><div><b>${fmtTime(S.time)}</b><span>time</span></div><div><b>${S.dmgDealt.toLocaleString()}</b><span>damage</span></div></div>
-  <div class="build"><span class="chip wide">${icon(P.weapon.type)}<b>${esc(WEAPONS[P.weapon.type].name)} Lv ${P.weapon.lvl}</b></span>${build}</div>`;
+  <div class="build"><span class="chip">${icon(P.weapon.type)}<b>${P.weapon.lvl}</b></span>${build}</div>`;
 }
 function gameOver() {
   S.phase = 'over'; S.checkpoint = S.checkpoint || null;
@@ -1328,7 +1332,7 @@ function saveBest(won) {
 }
 function renderTitle() {
   const b = S.best;
-  $('bestTxt').textContent = b ? (b.won ? `Best: village saved in ${fmtTime(b.time)}` : `Best: reached wave ${b.wave}`) : 'Ten waves stand between the horde and the village.';
+  $('bestTxt').textContent = b ? (b.won ? `Best: village saved in ${fmtTime(b.time)}` : `Best: reached wave ${b.wave}`) : '';
   const cp = S.checkpoint;
   $('continueBtn').hidden = !(cp && cp.wave > 1);
   if (cp) $('continueBtn').textContent = `Continue from wave ${cp.wave}`;
@@ -1373,7 +1377,7 @@ $('dashBtn').addEventListener('pointerdown', e => { e.preventDefault(); audioIni
 function toggleMute() {
   AC.muted = !AC.muted;
   if (AC.master) AC.master.gain.value = AC.muted ? 0 : 0.32;
-  document.querySelectorAll('.muteBtn').forEach(b => { b.textContent = AC.muted ? 'Sound off' : 'Sound on'; b.setAttribute('aria-pressed', String(!AC.muted)); });
+  document.querySelectorAll('.muteBtn').forEach(b => { b.lastElementChild.textContent = AC.muted ? 'Off' : 'On'; b.setAttribute('aria-pressed', String(!AC.muted)); });
 }
 document.querySelectorAll('.wpick').forEach(b => b.addEventListener('click', () => { audioInit(); sfx.click(); S.startWeapon = b.dataset.w; P.weapon = { type: b.dataset.w, lvl: 1 }; equipHeroWeapon(); renderTitle(); }));
 $('startBtn').addEventListener('click', () => { audioInit(); startRun(S.startWeapon); });
@@ -1434,7 +1438,7 @@ function render(dt) {
   camPos.copy(camTarget).addScaledVector(CAM_OFF, portrait); camLook.set(camTarget.x, 0.8, camTarget.z);
   camBlend = clamp(camBlend + (title ? 1 : -1) * dt / 1.3, 0, 1); if (S.phase !== 'intro' && !title) camBlend = 0;
   if (camBlend > 0) { // low cinematic orbit around the hero, framed clear of the menu
-    const a = Math.sin(S.titleT * 0.11) * 0.2 + titleA, d = asp < 0.9 ? 12.5 : 7.6, side = asp < 0.9 ? 0 : -1.75 * Math.min(1.25, asp / 1.6), dy = asp < 0.9 ? -2.5 : 0;
+    const a = Math.sin(S.titleT * 0.11) * 0.2 + titleA, d = asp < 0.9 ? 10.5 : 7.6, side = asp < 0.9 ? 0 : -1.75 * Math.min(1.25, asp / 1.6), dy = asp < 0.9 ? -1.1 : 0;
     const sn = Math.sin(a), cs = Math.cos(a), e = camBlend * camBlend * (3 - 2 * camBlend);
     tPos.set(P.x + sn * d + cs * side, 2.3 + Math.sin(S.titleT * 0.17) * 0.25, P.z + cs * d - sn * side); tLook.set(P.x + cs * side, 1.65 + dy, P.z - sn * side);
     camPos.lerp(tPos, e); camLook.lerp(tLook, e);
@@ -1465,7 +1469,7 @@ function frame(now) {
 
 /* graphics quality */
 const GFX = ['auto', 'low', 'medium', 'high', 'ultra'], cap = s2 => s2[0].toUpperCase() + s2.slice(1);
-function gfxLabel() { document.querySelectorAll('.gfxBtn').forEach(b => { b.textContent = 'Graphics: ' + (Q.mode === 'auto' ? `Auto (${cap(Q.tier)})` : cap(Q.mode)); }); }
+function gfxLabel() { document.querySelectorAll('.gfxBtn').forEach(b => { b.lastElementChild.textContent = cap(Q.mode); }); }
 Q.onChange.push(gfxLabel);
 document.querySelectorAll('.gfxBtn').forEach(b => b.addEventListener('click', () => { sfx.click(); setQuality(GFX[(GFX.indexOf(Q.mode) + 1) % GFX.length]); }));
 
