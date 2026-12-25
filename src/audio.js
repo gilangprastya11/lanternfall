@@ -1,5 +1,6 @@
 // The mixer: plays effects in stereo, runs the music bar by bar, ambience, ducking and volume settings.
-import { SFX, LOOPS, Job, instBase, reverbBuffer } from './synth.js';
+import { SFX, LOOPS, Job, toBuffer, instBase, reverbBuffer } from './synth.js';
+import workerCode from './synth-worker.txt';
 import { SONGS, compile } from './music.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), now = () => performance.now();
@@ -7,14 +8,25 @@ const hz = 2 ** (1 / 12);
 
 /* ---------- samples: rendered in the background, or at once when needed ---------- */
 const bank = new Map(), queue = [], waiting = new Set(); let job = null;
-function want(key, front) { if (bank.has(key) || (job && job.key === key)) return; if (waiting.has(key)) { if (!front) return; queue.splice(queue.indexOf(key), 1); } waiting.add(key); if (front) queue.unshift(key); else queue.push(key); }
-function finish(j) { bank.set(j.key, j.finish()); waiting.delete(j.key); if (job === j) job = null; }
+function want(key, front) { if (bank.has(key) || (job && job.key === key)) return; if (waiting.has(key)) { if (!front) return; queue.splice(queue.indexOf(key), 1); } waiting.add(key); if (front) queue.unshift(key); else queue.push(key); feed(); }
+function finish(j) { bank.set(j.key, toBuffer(j.samples(), j.sr)); waiting.delete(j.key); if (job === j) job = null; }
 function get(key, must) {
   const b = bank.get(key); if (b || !must) { if (!b) want(key, true); return b; }
   let j = job && job.key === key ? job : null; if (!j) { j = new Job(key); const q = queue.indexOf(key); if (q >= 0) queue.splice(q, 1); }
   j.run(Infinity); finish(j); return bank.get(key);
 }
 function pump(ms) { const end = now() + ms; while (now() < end) { if (!job) { if (!queue.length) return false; job = new Job(queue.shift()); } if (job.run(end)) finish(job); } return true; }
+// a worker does the preparing where the browser allows one; otherwise it happens between frames
+let worker = null; const away = new Set();
+function feed() { while (worker && away.size < 6 && queue.length) { const k = queue.shift(); away.add(k); worker.postMessage(k); } }
+function startWorker(fallback) {
+  let done = false; const fail = () => { if (done) return; done = true; worker = null; for (const k of away) if (!bank.has(k)) queue.unshift(k); away.clear(); fallback(); };
+  try {
+    const url = URL.createObjectURL(new Blob([workerCode], { type: 'text/javascript' })), w = new Worker(url), t = setTimeout(fail, 4000);
+    w.onerror = e => { e.preventDefault?.(); clearTimeout(t); if (worker) done = false; fail(); };
+    w.onmessage = e => { if (e.data[0] === 'ready') { if (done) { w.terminate(); return; } done = true; clearTimeout(t); URL.revokeObjectURL(url); worker = w; feed(); return; } const [k, d, sr] = e.data; away.delete(k); waiting.delete(k); if (!bank.has(k)) bank.set(k, toBuffer(d, sr)); feed(); };
+  } catch (e) { fail(); }
+}
 const songs = {}; const song = n => songs[n] || (songs[n] = compile(SONGS[n]));
 function songKeys(n) { const s = new Set(); song(n).bars.forEach(b => b.ev.forEach(e => s.add(`i:${e.p.i}:${instBase(e.p.i, e.m)}`))); return s; }
 const variants = n => SFX[n][2] || 1;
@@ -43,10 +55,10 @@ export class Mixer {
     this.out = G(1);
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.16;
     const clip = ctx.createWaveShaper(), n = 2049, cv = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1, a = Math.abs(x); cv[i] = Math.sign(x) * (a < 0.7 ? a : 0.7 + 0.28 * Math.tanh((a - 0.7) / 0.28)); } clip.curve = cv;
-    this.sfx = G(1.2); this.duck = G(1); this.music = G(0.42); this.air = G(1);
+    this.sfx = G(1.45); this.duck = G(1); this.music = G(0.66); this.air = G(1);
     this.lid = ctx.createBiquadFilter(); this.lid.type = 'lowpass'; this.lid.frequency.value = 18000; this.lid.Q.value = 0.4; // closes over the music in menus
     this.rev = ctx.createConvolver(); this.rev.buffer = reverbBuffer(ctx); const wet = G(1.5); this.rev.connect(wet);
-    this.sfxRev = G(1); this.sfxRev.connect(this.rev); this.musRev = G(0.42); this.musRev.connect(this.rev);
+    this.sfxRev = G(1); this.sfxRev.connect(this.rev); this.musRev = G(0.66); this.musRev.connect(this.rev);
     this.music.connect(this.lid); this.lid.connect(this.duck); this.duck.connect(comp); this.sfx.connect(comp); this.air.connect(comp); wet.connect(comp); comp.connect(this.out); this.out.connect(clip); clip.connect(ctx.destination);
     this.born = now(); this.voices = 0; this.last = {}; this.ear = { x: 0, z: 0 }; this.on = { sfx: true, music: true };
     this.cur = null; this.level = 0; this.lidF = 18000; this.chordNow = { root: 2, iv: [0, 4, 7] };
@@ -104,8 +116,8 @@ export class Mixer {
     this.cur = null; if (!name) return;
     const s = song(name), bus = this.G(1), rev = this.G(1), layers = {}, sends = {}; bus.connect(this.music); rev.connect(this.musRev);
     for (const l of ['base', 'lead', 'perc', 'high']) { layers[l] = this.G(0); layers[l].connect(bus); sends[l] = this.G(0); sends[l].connect(rev); }
-    this.cur = { name, s, bus, rev, layers, sends, strips: new Map(), bar: 0, at: t + 0.12 + wait, up: 0, next: [] }; this.mixLayers(0.01);
-    songKeys(name).forEach(k => want(k));
+    this.cur = { name, s, bus, rev, layers, sends, strips: new Map(), bar: 0, at: t + 0.12 + wait, up: 0, next: [], born: t + wait }; this.mixLayers(0.01);
+    [...songKeys(name)].reverse().forEach(k => want(k, true)); // this song's instruments go to the front
   }
   strip(c, p) { // channel for one part: volume, stereo position, reverb
     let s = c.strips.get(p); if (s) return s;
@@ -120,10 +132,14 @@ export class Mixer {
   enrage() { if (this.cur) this.cur.up = 1; } // one step higher and faster from the next bar
   cover(on) { const f = on ? 620 : 18000; if (f === this.lidF) return; this.lidF = f; const t = this.ctx.currentTime; this.lid.frequency.cancelScheduledValues(t); this.lid.frequency.setTargetAtTime(f, t, on ? 0.12 : 0.25); }
   dip(depth, time) { const g = this.duck.gain, t = this.ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(depth, t, 0.03); g.setTargetAtTime(1, t + time, 0.35); }
-  schedule(ahead = 0.6) {
+  schedule(ahead = 1) {
     const t = this.ctx.currentTime, c = this.cur;
     if (this.dead) this.dead = this.dead.filter(([o, end]) => { if (t < end) return true; o.bus.disconnect(); o.rev.disconnect(); return false; });
     if (!c) return;
+    if (!c.bar && !c.held) { // hold the first bar until the instruments are ready, four seconds at most
+      if (!this.must && t < c.born + 4 && [...songKeys(c.name)].some(k => !bank.has(k))) { c.at = Math.max(c.at, t + 0.3); return; }
+      c.held = true;
+    }
     if (c.at < t - 0.05) c.at = t + 0.08; // woke up late: carry on from the next bar instead of rushing
     while (c.at < t + ahead) {
       const b = c.s.bars[c.bar % c.s.bars.length], six = 15 / (c.s.bpm * (c.up ? 1.07 : 1));
@@ -158,14 +174,16 @@ let mx = null, quiet = () => false, wantSong = 'title', wantMood = 'golden', bea
 const live = () => mx && !quiet() && (mx.ctx.state === 'running' || now() - mx.born < 1500); // the first tap counts even while the browser is still waking its audio
 export const audio = {
   opt, SFX, SONGS,
-  get mixer() { return mx; }, get ready() { return !!mx && mx.ctx.state === 'running'; }, get pendingSounds() { return queue.length + (job ? 1 : 0); },
+  get mixer() { return mx; }, get ready() { return !!mx && mx.ctx.state === 'running'; }, get pendingSounds() { return queue.length + away.size + (job ? 1 : 0); },
   init(isQuiet) { // start preparing sounds right away; nothing plays until the first tap
     quiet = isQuiet;
     if (typeof AudioBuffer !== 'function' || !(window.AudioContext || window.webkitAudioContext)) return;
     songKeys('title').forEach(k => want(k)); FIRST.forEach(n => want(`s:${n}:0`)); ['wind', 'water'].forEach(n => want(`l:${n}`)); songKeys('day').forEach(k => want(k));
     for (const n in SFX) for (let i = 0; i < variants(n); i++) want(`s:${n}:${i}`);
     ['dusk', 'boss', 'last', 'night'].forEach(n => songKeys(n).forEach(k => want(k))); want('l:crickets');
-    const step = () => { let more = true; try { if (!document.hidden) more = pump(mx && mx.level > 0 ? 2.5 : 5); } catch (e) { console.error(e); return; } if (more || queue.length) setTimeout(step, document.hidden ? 500 : 12); }; setTimeout(step, 300);
+    let was = now(); // without a worker: use a fifth of the time that has passed, however slow the frames are
+    const step = () => { const t = now(), ms = clamp((t - was) * 0.2, 4, 120); was = t; try { if (!document.hidden) pump(ms); } catch (e) { console.error(e); return; } was = now(); setTimeout(step, queue.length || job ? 12 : 400); };
+    startWorker(step);
     for (const e of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(e, () => audio.unlock(), { capture: true, passive: true });
     document.addEventListener('visibilitychange', () => { if (!mx) return; (document.hidden ? mx.ctx.suspend() : mx.ctx.resume()).catch(() => {}); });
     setInterval(() => { if (!mx || mx.ctx.state !== 'running' || quiet()) return; mx.schedule(); if (++beat % 5 === 0) mx.life(); }, 60);
@@ -175,7 +193,10 @@ export const audio = {
     try { mx = new Mixer(new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' })); } catch (e) { mx = null; return; }
     mx.ctx.resume().catch(() => {}); audio.apply(); mx.song(wantSong); mx.ambience(wantMood);
   },
-  apply() { if (!mx) return; const t = mx.ctx.currentTime; mx.on.sfx = opt.sfx; mx.on.music = opt.music; mx.sfx.gain.setTargetAtTime(opt.sfx ? 1.2 : 0, t, 0.02); mx.sfxRev.gain.setTargetAtTime(opt.sfx ? 1 : 0, t, 0.02); mx.air.gain.setTargetAtTime(opt.sfx ? 1 : 0, t, 0.02); mx.music.gain.setTargetAtTime(opt.music ? 0.42 : 0, t, 0.05); mx.musRev.gain.setTargetAtTime(opt.music ? 0.42 : 0, t, 0.05); },
+  apply() { if (!mx) return;
+    // iPhones: play even with the silent switch on, unless both settings are off
+    try { if (navigator.audioSession) navigator.audioSession.type = opt.sfx || opt.music ? 'playback' : 'ambient'; } catch (e) { /* not supported */ }
+    const t = mx.ctx.currentTime; mx.on.sfx = opt.sfx; mx.on.music = opt.music; mx.sfx.gain.setTargetAtTime(opt.sfx ? 1.45 : 0, t, 0.02); mx.sfxRev.gain.setTargetAtTime(opt.sfx ? 1 : 0, t, 0.02); mx.air.gain.setTargetAtTime(opt.sfx ? 1 : 0, t, 0.02); mx.music.gain.setTargetAtTime(opt.music ? 0.66 : 0, t, 0.05); mx.musRev.gain.setTargetAtTime(opt.music ? 0.66 : 0, t, 0.05); },
   set(k, v) { opt[k] = v; try { localStorage.setItem('lanternfall.' + k, v ? 'on' : 'off'); } catch (e) { /* storage unavailable */ } audio.apply(); },
   play(name, o) { return live() ? mx.play(name, o) : false; },
   jingle(k) { if (live()) mx.jingle(k); },

@@ -47,7 +47,7 @@ All music and effects are original and generated in code, so there are no audio 
 
 | File | What it does |
 |---|---|
-| `src/synth.js` | The recipes: 48 effects with variations, 3 ambience loops and 20 instruments, rendered in small slices while the title screen shows |
+| `src/synth.js` | The recipes: 48 effects with variations, 3 ambience loops and 20 instruments, prepared in a background thread (`src/synth-worker.js`) |
 | `src/music.js` | The score: eight songs built on one four-note tune (title, day, dusk, night, boss, final boss, victory, defeat) |
 | `src/audio.js` | The mixer: stereo placement, reverb, music layers that follow the fight, ducking, ambience, and the Music and Sound settings |
 

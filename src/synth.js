@@ -149,14 +149,15 @@ export class Job {
     while (this.i < N) { const e = min(N, this.i + 1024); for (let i = this.i; i < e; i++) data[i] = fn(i / sr); this.i = e; if (performance.now() > until) break; }
     return this.i >= N;
   }
-  finish() {
+  samples() { // finished sound: seam blended, level evened out
     let { data } = this; const { n, xf, sr } = this;
-    if (xf) { for (let i = 0; i < xf; i++) { const k = i / xf; data[i] = data[i] * Math.sqrt(k) + data[n + i] * Math.sqrt(1 - k); } data = data.subarray(0, n); }
+    if (xf) { for (let i = 0; i < xf; i++) { const k = i / xf; data[i] = data[i] * Math.sqrt(k) + data[n + i] * Math.sqrt(1 - k); } data = data.slice(0, n); }
     let p = 1e-6; for (let i = 0; i < n; i++) { if (!(abs(data[i]) < 1e3)) data[i] = 0; p = max(p, abs(data[i])); }
     const g = 0.9 / p, fo = xf ? 0 : floor(sr * 0.02); for (let i = 0; i < n; i++) data[i] *= i > n - fo ? g * (n - i) / fo : g;
-    const b = new AudioBuffer({ length: n, numberOfChannels: 1, sampleRate: sr }); b.copyToChannel(data, 0); return b;
+    return data;
   }
 }
+export function toBuffer(data, sr) { const b = new AudioBuffer({ length: data.length, numberOfChannels: 1, sampleRate: sr }); b.copyToChannel(data, 0); return b; }
 // village-square reverb: a short burst of darkening, stereo noise
 export function reverbBuffer(ctx) {
   const sr = ctx.sampleRate, n = floor(sr * 2.1), b = ctx.createBuffer(2, n, sr);

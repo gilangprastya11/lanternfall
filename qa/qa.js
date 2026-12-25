@@ -207,6 +207,10 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     check('first tap starts the title song', (await st()).song === 'title', JSON.stringify(await st()));
     await page.click('#startBtn'); await page.waitForTimeout(800);
     check('wave 1 plays the day song', (await st()).song === 'day');
+    const live = await page.evaluate(async () => { // listen to the actual output, not a render
+      __game.S.god = true; const m = __game.audio.mixer, a = m.ctx.createAnalyser(), d = new Float32Array(a.fftSize = 32768), out = []; m.duck.connect(a);
+      for (let i = 0; i < 8; i++) { await new Promise(r => setTimeout(r, 1500)); a.getFloatTimeDomainData(d); let s = 0; for (const v of d) s += v * v; out.push(Math.round(10 * Math.log10(s / d.length + 1e-12))); } m.duck.disconnect(a); return out; });
+    check('music is really playing during a fight', live.slice(-4).every(v => v > -32), live.join(' ') + ' dB');
     await page.keyboard.press('Escape'); await page.waitForTimeout(500);
     check('pausing muffles the music', (await st()).lid < 1000);
     await page.screenshot({ path: `${OUT}/12-pause-sound.png` });
