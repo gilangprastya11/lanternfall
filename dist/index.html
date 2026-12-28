@@ -3,13 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Lanternfall">
 <meta name="theme-color" content="#1c1516">
 <title>Lanternfall</title>
-<meta name="claude:search" content="Lanternfall is a 3D low-poly roguelite survivor game played in the browser. You guard a village through ten waves of slimes, goblins, bats, skeleton archers and orc brutes, with an Ogre miniboss and a Golem King final boss. Enemies drop weapons (greatsword, bow, hammer, daggers, staff, spear) and skills like multi-slash, a dragon pet, orbiting fireballs and lightning. The village shifts from golden afternoon to moonlit night as the waves climb.">
+<meta name="claude:search" content="Lanternfall is a 3D low-poly roguelite survivor game played in the browser. A traveller guards a village through twenty waves, then walks through the portal into the demon realm for five more. There are seventeen kinds of enemies and five bosses: the Ogre Chieftain, the Golem King, the Hollow Lich, the Ember Dragon and the Demon King. Short scenes tell the story. The map grows every wave. Enemies drop twelve kinds of weapons, armour sets, relics, power-ups, spells and pets. The night deepens from golden afternoon to a burning sky as the waves climb.">
 <style>
 @font-face{font-family:Fredoka;font-weight:500;font-display:swap;src:url(fonts/fredoka-latin-500-normal.woff2) format('woff2')}
 @font-face{font-family:Fredoka;font-weight:600;font-display:swap;src:url(fonts/fredoka-latin-600-normal.woff2) format('woff2')}
@@ -33,22 +29,365 @@ svg{width:100%;height:100%;display:block}
 /* HUD: one slim row on top, nothing over the fight */
 #hud{position:fixed;inset:0;pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,.75)}
 #top{position:absolute;left:calc(var(--pad) + var(--sl));right:calc(var(--pad) + var(--sr));top:calc(var(--pad) + var(--st));display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:0 16px;align-items:start}
-#tl{width:min(100%,190px);display:grid;gap:4px}
-.hp{position:relative;height:16px;border-radius:8px;background:var(--panel);overflow:hidden}
-#hpFill{height:100%;width:100%;border-radius:8px;background:var(--hp);transition:width .15s}
+#tl{width:min(100%,240px);display:grid;gap:4px}
+.hp{position:relative;height:18px;border-radius:9px;background:var(--panel);overflow:hidden}
+#hpFill{position:relative;height:100%;width:100%;border-radius:9px;background:var(--hp);transition:width .15s}
 #hpTxt{position:absolute;inset:0;display:grid;place-items:center;font:600 11px/1 Fredoka,sans-serif;font-variant-numeric:tabular-nums}
-.dash{height:3px;border-radius:2px;background:var(--panel);overflow:hidden}
-#dashFill{height:100%;width:100%;background:#9fd8ff}
 #hud.low .hp{animation:pulse .7s infinite alternate}
 @keyframes pulse{to{box-shadow:0 0 0 2px var(--hp)}}
-#tc{width:104px;text-align:center;font:600 13px/16px Fredoka,sans-serif}
+#tc{width:124px;text-align:center;font:600 13px/16px Fredoka,sans-serif}
 .wbar{height:3px;border-radius:2px;background:var(--panel);overflow:hidden;margin-top:4px}
 #waveFill{height:100%;width:0;background:var(--gold);transition:width .2s}
 #pauseBtn{pointer-events:auto;justify-self:end;width:44px;height:44px;margin:-10px -10px 0 0;padding:12px;opacity:.9;filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))}
-#build{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px}
-#weaponCard,#skills{display:contents}
+#build{grid-column:1/-1;display:grid;gap:4px;margin-top:6px}
+#build .row{display:flex;flex-wrap:wrap;gap:4px;max-width:min(330px,70vw)}
+#weaponCard,#skills,#gear,#relics{display:contents}
 .chip{position:relative;width:26px;height:26px;padding:5px;border-radius:7px;background:var(--panel);color:var(--c,var(--gold));flex:none}
 .chip b{position:absolute;right:2px;bottom:1px;font-size:10px;line-height:1;color:var(--ink);text-shadow:0 0 2px #000,0 0 3px #000,0 1px 2px #000}
+/* the story: a picture with bars, a box with words, the dark and eyelids */
+#veil,#lids,#bars,#card{position:fixed;inset:0;pointer-events:none}
+#veil{opacity:0;background:#000}
+#lids{--shut:0;background:
+  radial-gradient(130% 100% at 50% 0,#0a0505 calc(var(--shut)*62% - 6%),transparent calc(var(--shut)*62% + 5%)) top/100% 72% no-repeat,
+  radial-gradient(130% 100% at 50% 100%,#0a0505 calc(var(--shut)*62% - 6%),transparent calc(var(--shut)*62% + 5%)) bottom/100% 72% no-repeat,
+  rgba(10,5,5,calc(max(0,var(--shut) - .8)*5))}
+#bars::before,#bars::after{content:'';position:absolute;left:0;right:0;height:0;background:#000;transition:height .7s ease}
+#bars::before{top:0}
+#bars::after{bottom:0}
+.story #bars::before,.story #bars::after{height:9vh}
+.story #labels,.story #banner,.story #toasts,.story .round{visibility:hidden}
+#card{display:grid;place-items:center;padding:0 24px;text-align:center;font:600 clamp(28px,5vw,60px)/1.1 Fredoka,sans-serif;text-shadow:0 3px 24px rgba(0,0,0,.7);opacity:0;transition:opacity .7s}
+#card.on{opacity:1}
+#dialog{position:fixed;left:50%;bottom:calc(9vh + 22px + var(--sb));transform:translateX(-50%);width:min(720px,calc(100vw - 32px));min-height:104px;padding:16px 22px 30px;border-radius:14px;background:var(--solid);cursor:pointer;animation:rise .18s ease-out}
+@keyframes rise{from{opacity:0;transform:translate(-50%,8px)}}
+#who{display:block;font-size:17px;line-height:1.2;margin-bottom:4px}
+#says{font-size:18px;line-height:1.45;font-weight:700;color:var(--ink);text-wrap:pretty}
+#dialog.told{background:none;text-align:center;text-shadow:0 2px 10px rgba(0,0,0,.95),0 0 3px #000}
+#dialog.told #who{display:none}
+#nextHint{position:absolute;right:18px;bottom:10px;font-size:13px;color:var(--mute);opacity:0;transition:opacity .15s}
+#nextHint.on{opacity:1}
+#skipBtn{position:fixed;top:calc(9vh + 14px + var(--st));right:calc(18px + var(--sr));padding:8px 14px;border-radius:10px;background:var(--panel);font-weight:700;font-size:14px;display:none}
+.story #skipBtn{display:block}
+#skipBtn kbd,#nextHint kbd{font:600 11px/1 Fredoka,sans-serif;padding:3px 6px;border-radius:5px;background:rgba(255,240,215,.16)}
+@media (prefers-reduced-motion:reduce){#dialog{animation:none}#bars::before,#bars::after{transition:none}}
+/* health to win back, the curse, the flask and cells */
+#woundFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  border-radius: 9px;
+  background: #ff9a3d;
+}
+@media (min-width: 700px) {
+  #tc {
+    height: 39px; /* extra lines must not push the icons down */
+  }
+}
+#trialTxt {
+  font-size: 12px;
+  color: var(--gold);
+}
+#curse {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  margin: 2px -20px 0;
+  font-size: 13px;
+  color: #ff8ac0;
+}
+#curse svg {
+  width: 15px;
+  height: 15px;
+}
+#curseEdge {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 110px 10px rgba(190, 30, 110, 0.5);
+}
+/* while time stands almost still */
+#stillEdge {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: rgba(70, 110, 220, 0.14);
+  box-shadow: inset 0 0 160px 30px rgba(120, 165, 255, 0.45);
+}
+.card.duo {
+  box-shadow: inset 0 0 0 1.5px var(--c);
+}
+.chip.duo {
+  box-shadow: inset 0 0 0 1.5px var(--c);
+}
+.wlabel.cursed {
+  background: rgba(58, 16, 42, 0.86);
+  color: #ffb8d8;
+}
+.wlabel.cursed svg {
+  color: #ff6aae;
+}
+#cellChip {
+  width: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px 5px 5px;
+  font: 600 12px/16px Fredoka, sans-serif;
+}
+#cellChip svg {
+  width: 14px;
+}
+.sips {
+  min-width: 18px;
+  border-radius: 9px;
+  background: #7ce0a3;
+  color: #14301f;
+  font: 600 12px/18px Fredoka, sans-serif;
+  text-align: center;
+  text-shadow: none;
+}
+.key.flaskKey::after {
+  background: #7ce0a3;
+}
+.key.wait .sips,
+.round.wait .sips {
+  background: #8a8078;
+}
+#flaskBtn {
+  right: calc(20px + var(--sr));
+  bottom: calc(140px + var(--sb));
+  width: 56px;
+  height: 56px;
+  padding: 15px;
+  --ring: #7ce0a3;
+  color: #b8f4cc;
+}
+#flaskBtn .sips {
+  position: absolute;
+  right: -2px;
+  top: -2px;
+}
+.bank,
+#cellCount {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 8px;
+  color: #6fd8ff;
+}
+.bank svg,
+#cellCount svg,
+#upgrades em svg {
+  width: 13px;
+  height: 13px;
+}
+#collector .sheet {
+  width: min(720px, 100%);
+}
+#collector .sub {
+  margin-top: -8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--mute);
+}
+#upgrades {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 8px;
+}
+#upgrades em {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+#upgrades .card[aria-disabled] {
+  cursor: default;
+}
+#upgrades .card[aria-disabled] :is(i, em) {
+  opacity: 0.5;
+}
+.pips {
+  display: inline-flex;
+  gap: 3px;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.pips s {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 246, 228, 0.2);
+}
+.pips s.on {
+  background: var(--c);
+}
+/* pieces added for the PC version */
+#barrierFill {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 5px;
+  width: 0;
+  background: #e8c880;
+  transition: width 0.15s;
+}
+#leftTxt {
+  min-height: 16px;
+  font-size: 12px;
+  color: var(--mute);
+}
+.chip.empty {
+  color: rgba(255, 246, 228, 0.22);
+}
+kbd {
+  display: inline-block;
+  min-width: 24px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: rgba(255, 246, 228, 0.14);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.35);
+  font: 600 12px/16px Fredoka, sans-serif;
+  text-align: center;
+  color: var(--ink);
+}
+#keys {
+  position: absolute;
+  left: calc(var(--pad) + var(--sl));
+  bottom: calc(var(--pad) + var(--sb));
+  display: flex;
+  gap: 8px;
+}
+body.touch #keys {
+  display: none;
+}
+.key {
+  --p: 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px 9px 8px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--panel);
+  font: 600 13px/18px Fredoka, sans-serif;
+}
+.key::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  transform-origin: left;
+  transform: scaleX(var(--p));
+  background: #9fd8ff;
+}
+.key.burstKey::after {
+  background: var(--gold);
+}
+.key.circleKey::after {
+  background: #ffe9b0;
+}
+.key.wait span {
+  opacity: 0.55;
+}
+.key.burstKey:not(.wait) {
+  box-shadow: 0 0 0 1.5px var(--gold);
+}
+#map {
+  position: absolute;
+  right: calc(var(--pad) + var(--sr));
+  bottom: calc(var(--pad) + var(--sb));
+  width: 168px;
+  height: 168px;
+}
+#swap {
+  position: absolute;
+  left: 50%;
+  bottom: calc(72px + var(--sb));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: min(460px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--solid);
+  text-align: left;
+  text-shadow: none;
+  pointer-events: auto;
+}
+#swap i {
+  flex: none;
+  width: 30px;
+  height: 30px;
+}
+#swap b {
+  font-size: 15px;
+}
+#swap em {
+  margin-left: 8px;
+  font: 600 12px/1 Fredoka, sans-serif;
+}
+#swap .up {
+  color: #7ce0a3;
+}
+#swap .down {
+  color: #ff9a8a;
+}
+#swap p {
+  font-size: 13px;
+  line-height: 1.35;
+}
+#swap .old {
+  color: var(--mute);
+}
+.controls {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+@media (min-width: 700px) {
+  #pause .sets {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #pause .gfxBtn {
+    grid-column: auto;
+  }
+}
+.sheet:has(.gearlist) {
+  width: min(660px, 100%);
+}
+.gearlist {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 8px 20px;
+  max-height: max(130px, calc(100vh - 520px));
+  margin: 14px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.gearlist li {
+  display: flex;
+  gap: 10px;
+}
+.gearlist i {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.gearlist p {
+  color: var(--mute);
+}
 #ward{color:#5ee0e0;opacity:.4}#ward.ready{opacity:1}
 #boss{position:absolute;left:50%;top:calc(88px + var(--st));transform:translateX(-50%);width:min(320px,64vw);text-align:center;font:600 12px/1.2 Fredoka,sans-serif}
 .bbar{height:6px;border-radius:3px;background:var(--panel);overflow:hidden;margin-top:4px}
@@ -57,17 +396,22 @@ svg{width:100%;height:100%;display:block}
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden}
 .num{position:absolute;left:0;top:0;font:600 13px/1 Fredoka,sans-serif;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.8);white-space:nowrap;will-change:transform}
 .num.crit{color:#ffd166;font-size:16px}
-.num.fire{color:#ffc090}.num.zap{color:#aee8ff}.num.ice{color:#c8f4ff}
+.num.venom{color:#c4f08a}.num.fire{color:#ffc090}.num.zap{color:#aee8ff}.num.ice{color:#c8f4ff}
+.num.plate{color:#ffd98a;opacity:.9}
+#hud.poisoned #hpFill{background:linear-gradient(#b8e060,#7aa82e)}
 .num.hurt{color:#ff7a7d;font-size:16px}.num.heal{color:#7ce0a3;font-size:14px}
 .wlabel{position:absolute;left:0;top:0;display:flex;gap:5px;align-items:center;padding:3px 8px 3px 6px;border-radius:7px;background:var(--panel);font-size:12px;line-height:16px;white-space:nowrap}
 .wlabel svg{width:14px;height:14px;color:var(--gold)}
 .wlabel b{color:var(--gold);font-size:12px}
+.wlabel em{font:600 12px/16px Fredoka,sans-serif;color:#ff9a8a}
+.wlabel.going{background:rgba(70,22,20,.8)}
 
 #banner{position:fixed;left:16px;right:16px;top:calc(var(--st) + max(118px,16vh));text-align:center;pointer-events:none;opacity:0;transform:translateY(6px);transition:opacity .25s,transform .25s;text-shadow:0 1px 6px rgba(0,0,0,.8)}
 #banner.show{opacity:1;transform:none}
 #banner h2{font-size:26px;line-height:1.15}
 #banner p{font-size:14px;color:var(--mute)}
-#toasts{position:fixed;left:50%;bottom:calc(28px + var(--sb));transform:translateX(-50%);pointer-events:none}
+#toasts{position:fixed;left:50%;bottom:calc(70px + var(--sb));transform:translateX(-50%);display:grid;justify-items:center;gap:6px;pointer-events:none}
+body:has(#swap:not([hidden])) #toasts{bottom:calc(176px + var(--sb))}
 .toast{display:flex;gap:6px;align-items:center;padding:5px 12px 5px 8px;border-radius:8px;background:var(--panel);font-size:13px;line-height:18px;white-space:nowrap;animation:tin .2s ease-out;transition:opacity .3s}
 .toast i{width:16px;height:16px}
 .toast.out{opacity:0}
@@ -80,17 +424,22 @@ svg{width:100%;height:100%;display:block}
 /* touch controls */
 #stick{position:fixed;width:96px;height:96px;margin:-48px 0 0 -48px;border-radius:50%;background:rgba(255,246,228,.08);border:1.5px solid rgba(255,246,228,.3);pointer-events:none}
 #knob{position:absolute;left:50%;top:50%;width:40px;height:40px;border-radius:50%;background:rgba(255,246,228,.5);transform:translate(-50%,-50%)}
-#dashBtn{--p:1;display:none;position:fixed;right:calc(20px + var(--sr));bottom:calc(64px + var(--sb));width:64px;height:64px;padding:19px;border-radius:50%;color:#dff2ff;background:conic-gradient(#9fd8ff calc(var(--p)*360deg),rgba(255,255,255,.18) 0) border-box;isolation:isolate}
-#dashBtn::before{content:"";position:absolute;inset:2.5px;border-radius:50%;background:rgba(34,38,50,.86);z-index:-1}
-#dashBtn.wait svg{opacity:.4}
-body.touch #hud:not([hidden]) ~ #dashBtn{display:block}
+.round{--p:1;--ring:#9fd8ff;display:none;position:fixed;width:64px;height:64px;padding:19px;border-radius:50%;color:#dff2ff;background:conic-gradient(var(--ring) calc(var(--p)*360deg),rgba(255,255,255,.18) 0) border-box;isolation:isolate}
+.round::before{content:"";position:absolute;inset:2.5px;border-radius:50%;background:rgba(34,38,50,.86);z-index:-1}
+.round.wait svg{opacity:.4}
+#dashBtn{right:calc(20px + var(--sr));bottom:calc(64px + var(--sb))}
+#burstBtn{right:calc(98px + var(--sr));bottom:calc(40px + var(--sb));width:56px;height:56px;padding:15px;--ring:var(--gold);color:#ffe9b0}
+body.touch #hud:not([hidden]) ~ .round{display:block}
+body.touch #map{width:92px;height:92px;top:calc(54px + var(--st));bottom:auto}
+@media(max-width:900px),(max-height:560px){body:not(.touch) #map{width:112px;height:112px}body:not(.touch) #swap{bottom:calc(136px + var(--sb));max-width:min(380px,calc(100vw - 32px))}}
+body.touch #swap{bottom:calc(140px + var(--sb))}
 body.touch .kbd-only{display:none}
 .touch-only{display:none}body.touch .touch-only{display:block}
 
 /* screens */
 .screen{position:fixed;inset:0;overflow:auto;display:grid;padding:calc(20px + var(--st)) calc(20px + var(--sr)) calc(20px + var(--sb)) calc(20px + var(--sl))}
 .dim{background:rgba(18,12,14,.6);place-items:center}
-.sheet{width:min(340px,100%);display:grid;gap:16px;padding:20px;border-radius:16px;background:var(--solid)}
+.sheet{width:min(420px,100%);display:grid;gap:16px;padding:20px;border-radius:16px;background:var(--solid)}
 .sheet h2{font-size:22px;line-height:1.2;text-align:center}
 .btns{display:grid;gap:8px}
 .btn{height:46px;padding:0 20px;border-radius:11px;font:600 16px/1 Fredoka,sans-serif;background:var(--red);color:#fff;transition:filter .12s,transform .08s}
@@ -110,8 +459,9 @@ body.touch .kbd-only{display:none}
 .wpick i{width:17px;height:17px;flex:none}
 .wpick.on{background:rgba(255,246,228,.16);color:var(--ink)}.wpick.on i{color:var(--gold)}
 .hint{font-size:13px;color:var(--mute);text-shadow:0 1px 3px rgba(0,0,0,.8)}
+#levelNote:empty{display:none}@media(max-height:680px){#levelNote{display:none}}
 #pause .gfxBtn{grid-column:1/-1}
-#title .sets{position:fixed;top:calc(var(--pad) + var(--st));right:calc(var(--pad) + var(--sr));display:flex}
+#title .sets{position:fixed;top:calc(var(--pad) + var(--st));right:calc(var(--pad) + var(--sr));max-width:calc(100vw - 2*var(--pad) - var(--sl) - var(--sr));display:flex;flex-wrap:wrap;justify-content:flex-end}
 #title .set{gap:7px;background:var(--panel)}
 
 #boon .sheet{width:min(400px,100%);gap:12px}
@@ -127,9 +477,11 @@ body.touch .kbd-only{display:none}
 .stats b{display:block;font-size:18px;line-height:1.3;font-variant-numeric:tabular-nums}
 .stats span{font-size:12px;color:var(--mute)}
 .build{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:14px}
-#retryWave:not([hidden])+#againBtn{background:rgba(255,246,228,.1);color:var(--ink)}
-body.modal :is(#hud,#labels,#banner,#toasts,#dashBtn){visibility:hidden}
+body.modal :is(#hud,#labels,#banner,#toasts,#curseEdge,#stillEdge,.round){visibility:hidden}
+body:not(.modal):not(.touch) #c{cursor:crosshair}
 #over.win h2{color:var(--gold)}
+#over.win{background:linear-gradient(90deg,transparent 40%,rgba(12,8,10,.55))}
+@media (min-width:900px){#over.win .sheet{margin-right:7vw;justify-self:end}}
 #overSub{margin-top:-10px;text-align:center;font-size:14px;color:var(--mute)}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:#1c1516;font:600 16px Fredoka,sans-serif;color:var(--mute)}
 
@@ -158,55 +510,95 @@ body.modal :is(#hud,#labels,#banner,#toasts,#dashBtn){visibility:hidden}
 <canvas id="c" aria-label="Game view"></canvas>
 <div id="labels"></div>
 <div id="vignette"></div>
+<div id="lids" aria-hidden="true" hidden></div>
+<div id="veil" aria-hidden="true"></div>
+<div id="bars" aria-hidden="true"></div>
+<div id="card" role="status"></div>
+<div id="dialog" role="dialog" aria-live="polite" hidden><b id="who"></b><p id="says"></p><span id="nextHint"><span class="kbd-only"><kbd>Space</kbd></span> Next</span></div>
+<button id="skipBtn">Skip <span class="kbd-only"><kbd>Esc</kbd></span></button>
+<div id="curseEdge" hidden></div>
+<div id="stillEdge" hidden></div>
 
 <div id="hud" hidden>
   <div id="top">
     <div id="tl">
-      <div class="hp"><div id="hpFill"></div><span id="hpTxt"></span></div>
-      <div class="dash kbd-only"><div id="dashFill"></div></div>
+      <div class="hp"><div id="woundFill"></div><div id="hpFill"></div><div id="barrierFill"></div><span id="hpTxt"></span></div>
     </div>
-    <div id="tc"><div id="waveTxt"></div><div class="wbar"><div id="waveFill"></div></div></div>
+    <div id="tc"><div id="waveTxt"></div><div class="wbar"><div id="waveFill"></div></div><div id="leftTxt"></div><div id="trialTxt"></div><div id="curse" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a9 8.500 0 0 0-5 15.500V21h10v-3.500A9 8.500 0 0 0 12 2z" fill="currentColor"/><circle cx="8.500" cy="11" r="2.200"/><circle cx="15.500" cy="11" r="2.200"/></svg><span id="curseTxt"></span></div></div>
     <button id="pauseBtn" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5v14M17 5v14" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/></svg></button>
-    <div id="build"><div id="weaponCard"></div><div id="skills"></div></div>
+    <div id="build">
+      <div class="row"><div id="weaponCard"></div><div id="gear"></div><div id="relics"></div><div id="cellChip" class="chip" style="--c:#6fd8ff" title="Cells you carry: safe when the wave is cleared"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1l7 11-7 11-7-11z" fill="currentColor"/></svg><span id="cellTxt"></span></div></div>
+      <div class="row"><div id="skills"></div></div>
+    </div>
   </div>
   <div id="boss" hidden><div id="bossName"></div><div class="bbar"><div id="bossFill"></div></div></div>
+  <canvas id="map" width="168" height="168" aria-label="Map"></canvas>
+  <div id="keys" class="kbd-only">
+    <div class="key dashKey"><kbd>Space</kbd><span>Dash</span></div>
+    <div class="key flaskKey"><kbd>R</kbd><span>Flask</span><b class="sips"></b></div>
+    <div class="key circleKey"><kbd>C</kbd><span>Circle</span></div>
+    <div class="key burstKey"><kbd>Q</kbd><span id="artTxt">Lantern Burst</span></div>
+  </div>
+  <button id="swap" hidden></button>
 </div>
 <div id="banner"></div>
 <div id="soundNote" role="status" hidden></div>
 <div id="toasts" role="status"></div>
 <div id="stick" hidden><div id="knob"></div></div>
-<button id="dashBtn" aria-label="Dash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5l7 7-7 7M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<button id="burstBtn" class="round burstKey" aria-label="Lantern Burst"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4M4.200 4.200l2.800 2.800M17 17l2.800 2.800M19.800 4.200L17 7M7 17l-2.800 2.800" stroke="currentColor" stroke-width="2.200" stroke-linecap="round"/></svg></button>
+<button id="flaskBtn" class="round flaskKey" aria-label="Drink from the health flask"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 2h6M10 3v5M14 3v5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M9.500 7.500h5C19 10 20.500 13 20.500 15.500a8.500 7 0 0 1-17 0C3.500 13 5 10 9.500 7.500z" fill="currentColor"/></svg><b class="sips"></b></button>
+<button id="dashBtn" class="round dashKey" aria-label="Dash"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5l7 7-7 7M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 
 <section id="title" class="screen" hidden>
   <div class="tbox">
     <h1>Lantern<span>fall</span></h1>
-    <p class="lead">Hold the village for ten waves.</p>
+    <p class="lead">Hold the village. Then go and end it.</p>
     <div class="wpicks" role="group" aria-label="Starting weapon">
       <button class="wpick" data-w="sword"><i><svg viewBox="0 0 24 24"><path d="M20 2h2v2L9 17l-2-2zM5 13l6 6-1.5 1.5-1.5-1.5-3 3-2-2 3-3-1.5-1.5z" fill="currentColor"/></svg></i>Greatsword</button>
       <button class="wpick" data-w="bow"><i><svg viewBox="0 0 24 24"><path d="M5 3c9 2 14 7 16 16" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M5 3l16 16M3 21l12-12M12 8l3 1 1 3" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></i>Hunter Bow</button>
+      <button class="wpick" data-w="daggers"><i><svg viewBox="0 0 24 24"><path d="M4 3l9 9-2 2-9-9zM20 3l-9 9 2 2 9-9z" fill="currentColor"/><path d="M8 15l-4 4M16 15l4 4" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></i>Twin Daggers</button>
+      <button class="wpick" data-w="staff"><i><svg viewBox="0 0 24 24"><path d="M6 21L16 8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><circle cx="18" cy="6" r="4" fill="currentColor"/></svg></i>Ember Staff</button>
     </div>
-    <div class="btns"><button class="btn" id="startBtn">Play</button><button class="btn alt" id="continueBtn" hidden>Continue</button></div>
-    <p class="hint kbd-only">WASD to move, Space to dash. Attacks are automatic.</p>
-    <p class="hint touch-only">Drag to move. Attacks are automatic.</p>
+    <div class="btns"><button class="btn" id="startBtn">Play</button><button class="btn alt" id="continueBtn" hidden>Continue</button><button class="btn alt" id="storyBtn" hidden>Watch the intro</button><button class="btn alt" id="levelBtn" hidden>Difficulty: <span></span></button><button class="btn alt collectorBtn" data-from="title">Collector <span class="bank"></span></button></div><p class="hint" id="levelNote"></p>
+    <ul class="hint controls kbd-only">
+      <li><kbd>WASD</kbd> move</li>
+      <li><kbd>Space</kbd> dash, hold to sprint</li>
+      <li><kbd>R</kbd> drink potion</li>
+      <li><kbd>E</kbd> swap gear</li>
+      <li><kbd>C</kbd> Binding Circle</li>
+      <li><kbd>Q</kbd> Lantern Burst</li>
+      <li><kbd>Mouse</kbd> hold to aim</li>
+      <li><kbd>F</kbd> full screen</li>
+    </ul>
+    <p class="hint touch-only">Drag to move. Attacks are automatic. The green button drinks a potion. Tap a gear card to swap.</p>
     <p class="hint" id="bestTxt"></p>
   </div>
-  <div class="sets"><button class="set musicBtn">Music <b>On</b></button><button class="set muteBtn">Sound <b>On</b></button><button class="set gfxBtn">Graphics <b>Auto</b></button></div>
+  <div class="sets"><button class="set musicBtn">Music <b>Medium</b></button><button class="set muteBtn">Sound <b>On</b></button><button class="set gfxBtn">Graphics <b>Auto</b></button></div>
 </section>
 
 <section id="boon" class="screen dim" hidden>
-  <div class="sheet"><h2 id="boonTitle">Choose a boon</h2><div id="boonCards"></div></div>
+  <div class="sheet"><h2 id="boonTitle">Choose a boon</h2><div id="boonCards"></div><button class="btn alt collectorBtn" data-from="boon">Collector <span class="bank"></span></button></div>
 </section>
 
 <section id="pause" class="screen dim" hidden>
   <div class="sheet"><h2>Paused</h2><div id="pauseBuild"></div>
-    <div class="sets"><button class="set musicBtn">Music <b>On</b></button><button class="set muteBtn">Sound <b>On</b></button><button class="set gfxBtn">Graphics <b>Auto</b></button></div>
+    <div class="sets"><button class="set musicBtn">Music <b>Medium</b></button><button class="set muteBtn">Sound <b>On</b></button><button class="set gfxBtn">Graphics <b>Auto</b></button></div>
     <div class="btns row"><button class="btn" id="resumeBtn">Resume</button><button class="btn alt" id="restartBtn">Restart</button><button class="btn alt" id="quitBtn">Quit</button></div>
   </div>
 </section>
 
 <section id="over" class="screen dim" hidden>
   <div class="sheet"><h2 id="overTitle"></h2><p id="overSub"></p><div id="overStats"></div>
-    <div class="btns row"><button class="btn" id="retryWave" hidden>Retry wave</button><button class="btn" id="againBtn">New run</button><button class="btn alt" id="titleBtn">Title</button></div>
+    <div class="btns row"><button class="btn" id="againBtn">New run</button><button class="btn alt" id="titleBtn">Title</button></div>
+    <button class="btn alt collectorBtn" data-from="over">Collector <span class="bank"></span></button>
+  </div>
+</section>
+
+<section id="collector" class="screen dim" hidden>
+  <div class="sheet"><h2>The Collector <span id="cellCount"></span></h2>
+    <p class="sub">Fallen enemies leave cells. Clear the wave to keep them. What you buy here lasts for every run.</p>
+    <div id="upgrades"></div>
+    <button class="btn" id="collectorBack">Back</button>
   </div>
 </section>
 

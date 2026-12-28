@@ -24,7 +24,8 @@ else if(uKind<1.5){ // shockwave
  float e=uP,w=.32*(1.-uP)+.05;float n=nz(vec2(an*.32,r*.35-uP*.5)+uSeed).g;float d=(e-r)/w;a=smoothstep(0.,.12,d)*smoothstep(1.,.1,d)*(.45+.9*n);a+=smoothstep(.05,0.,abs(r-e*.985))*1.2;a*=1.-uP*uP;a*=step(r,1.);c*=2.;}
 else if(uKind<2.5){ // danger circle
  float edge=smoothstep(.955,.975,r)*smoothstep(1.,.985,r);float fill=step(r,uP);float st=smoothstep(.35,.5,abs(fract((q.x+q.y)*uA.x*.55-t*.35)-.5));float ticks=smoothstep(.86,.88,r)*step(r,.94)*step(.55,fract(an*uA.x*.9549+t*.4));
- float hot=smoothstep(.10,0.,uP-r)*fill;a=(.16+.12*st)+fill*(.16+.16*r)+edge*1.2+ticks*.55+hot*.6;a*=smoothstep(1.,.99,r);c*=1.+edge*1.2+hot;k=.35;}
+ float hot=smoothstep(.10,0.,uP-r)*fill;a=(.16+.12*st)+fill*(.16+.16*r)+edge*1.2+ticks*.55+hot*.6;a*=smoothstep(1.,.99,r);c*=1.+edge*1.2+hot; if(uA.y>0.){float s=(uA.y-abs(an))*r;a=(a+smoothstep(.035,.012,s)*.9)*smoothstep(0.,.012,s);} // only a wedge of it
+ k=.35;}
 else if(uKind<3.5){ // danger lane
  float y=vUv.y,x=abs(q.x);float ch=smoothstep(.32,.42,fract(y*uA.x*.55-x*.35-t*1.8))*smoothstep(1.,.92,fract(y*uA.x*.55-x*.35-t*1.8));a=.17+ch*.4*smoothstep(1.,.6,x)+smoothstep(.9,.95,x)*.8+step(y,uP)*.18;a*=smoothstep(1.,.85,y)*smoothstep(0.,.05,y);c*=1.3;k=.3;}
 else if(uKind<4.5){ // summoning portal
@@ -90,6 +91,14 @@ export function slashFX(x, z, ang, radius, sweep, color = 0xffffff, y = 1.0, dir
   for (let i = 0; i < 2; i++) { const m = fxMesh(K.SLASH, color, i ? 0.55 : 1); m.userData.u.uA.value.set(sweep * dir * (1.12 - i * 0.12), 0.34, 0.14, 0); m.scale.setScalar(radius * (i ? 0.84 : 1.06)); m.position.y = -i * 0.16; g.add(m); }
   addFx(g, 0.3, (o, p) => { if (follow) { o.position.x = follow.x; o.position.z = follow.z; } o.children.forEach((m, i) => setP(m, Math.max(0, p - i * 0.06))); });
 }
+/** A column of light that marks a place for `dur` seconds. */
+export function pillarFX(x, z, color, dur) {
+  if (live.sim) return;
+  const m = fxMesh(K.PILLAR, color, 1);
+  m.position.set(x, 0, z);
+  m.scale.set(2.6, 6, 1);
+  addFx(m, dur, (o, p) => (o.userData.u.uO.value = Math.min(1, p * 8, (1 - p) * 8)));
+}
 export function ringFX(x, z, r, color, dur = 0.4, y = 0.1) { if (live.sim) return; const m = fxMesh(K.SHOCK, color); m.position.set(x, y, z); m.scale.setScalar(r * 1.05); addFx(m, dur, (o, p) => setP(o, easeOut(p))); }
 export function scorchFX(x, z, r, color = 0xff5a1a, dur = 5) { if (live.sim) return; if (live.fxs.filter(f => f.scorch).length > 12) return; const m = fxMesh(K.SCORCH, color); m.userData.u.uA.value.x = r; m.position.set(x, 0.045, z); m.scale.setScalar(r); addFx(m, dur, setP); live.fxs[live.fxs.length - 1].scorch = true; }
 export function boltFX(x, z, color) {
@@ -116,6 +125,8 @@ export function spikeFX(x, z, r) {
   slamFX(x, z, r * 0.9, 0x7fe8ff);
 }
 export function telegraph(x, z, r, color) { const m = fxMesh(K.TELE, color); m.userData.u.uA.value.x = r; m.position.set(x, 0.09, z); m.scale.setScalar(r); return m; }
+/** A wedge: half is half its angle. */
+export function teleCone(x, z, ang, r, half, color) { const m = telegraph(x, z, r, color); m.userData.u.uA.value.y = half; m.rotation.y = ang; return m; }
 export function teleLane(x, z, ang, len, w, color) { const m = fxMesh(K.LINE, color); m.userData.u.uA.value.x = len; m.position.set(x, 0.09, z); m.rotation.y = ang; m.scale.set(w, 1, len); return m; }
 
 /* =========================================================

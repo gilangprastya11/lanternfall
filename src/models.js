@@ -2,16 +2,19 @@
 import * as THREE from 'three';
 import { Kit, lit, MAT, scene } from './gfx.js';
 import { glow } from './fx.js';
+import { hair } from './models/hair.js';
+import { face } from './models/face.js';
+import { NEW_WEAPONS } from './models/weapons-new.js';
 
 const TAU = Math.PI * 2;
 const geos = new Map();
-const geo = (key, fn) => { let g = geos.get(key); if (!g) { const K = new Kit(key.length * 7 + 3); fn(K); g = K.geo(); geos.set(key, g); } return g; };
+export const geo = (key, fn) => { let g = geos.get(key); if (!g) { const K = new Kit(key.length * 7 + 3, !key.startsWith('item-')); fn(K); g = K.geo(); geos.set(key, g); } return g; };
 export const pivot = (x, y, z, parent) => { const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.order = 'YXZ'; parent.add(g); return g; };
-const put = (parent, g, mat, cast = true) => { const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = true; parent.add(m); return m; };
+export const put = (parent, g, mat, cast = true) => { const m = new THREE.Mesh(g, mat); m.castShadow = cast; m.receiveShadow = true; parent.add(m); return m; };
 
 /* creature materials are pooled: no shader or GPU churn during a fight */
 const pool = [];
-export function takeMat() { const m = pool.pop() || lit({ char: true }); const u = m.userData.u; u.uFlash.value = 0; u.uDis.value = 0; u.uGlowC.value.setRGB(0, 0, 0); u.uTint.value.setRGB(1, 1, 1); return m; }
+export function takeMat() { const m = pool.pop() || lit({ char: true }); const u = m.userData.u; u.uFlash.value = 0; u.uDis.value = 0; u.uGhost.value = 0; u.uGlowC.value.setRGB(0, 0, 0); u.uTint.value.setRGB(1, 1, 1); return m; }
 export function giveMat(m) { pool.push(m); }
 
 const STEEL = { metal: 0.75, rough: 0.32 }, GOLD = { metal: 0.8, rough: 0.3 }, BONE = 0xeae2cc;
@@ -23,6 +26,7 @@ const spikes = (K, n, r, y, len, w, c, o = {}) => { for (let i = 0; i < n; i++) 
 function weaponGeo(type, tier) {
   const glowC = [0, 0x7fd8ff, 0xffb83d][tier], blade = [0xdfe7ee, 0xd8f0ff, 0xffeec2][tier], em = [0, 1.4, 1.7][tier], trim = [0x8a8f99, 0xc9d6e6, 0xf2c14e][tier], wrap = [0x5a3a24, 0x2f4a78, 0x7a2430][tier];
   return geo(`w-${type}-${tier}`, K => {
+    if (NEW_WEAPONS[type]) return NEW_WEAPONS[type](K, { tier, glowC, blade, em, trim, wrap });
     switch (type) {
       case 'sword': {
         K.cyl(0.045, 0.05, 0.42, 8, wrap, 0, 0, 0); for (let i = 0; i < 5; i++) K.torus(0.052, 0.012, 0x2a1c14, 0, -0.16 + i * 0.08, 0, { r: [1.4, 0, 0], b2: 8, a: 4 });
@@ -57,10 +61,11 @@ function weaponGeo(type, tier) {
     }
   });
 }
-export const tierOf = lvl => lvl >= 6 ? 2 : lvl >= 3 ? 1 : 0;
+export const tierOf = lvl => lvl >= 7 ? 2 : lvl >= 3 ? 1 : 0;
 export const TIER_COL = [0xc4e2ff, 0x8fdcff, 0xffc04d];
 export function weaponMesh(type, lvl = 1) {
   const g = new THREE.Group(), t = tierOf(lvl); put(g, weaponGeo(type, t), MAT.prop);
+  if (type === 'wand') { const s = glow([0x8fe0ff, 0x7fc8ff, 0xffd86a][t], 1.2, 0.7); s.position.y = -1.04; g.add(s); }
   if (type === 'staff') { const s = glow([0xff7a2a, 0xff5aa0, 0xffc83d][t], 1.5, 0.8); s.position.y = -1.48; g.add(s); }
   return g;
 }
@@ -71,7 +76,7 @@ export function weaponMesh(type, lvl = 1) {
 export function buildHero() {
   const mat = lit({ char: true }), root = new THREE.Group(); scene.add(root);
   const body = new THREE.Group(); root.add(body);
-  const skin = 0xf3c9a2, red = 0xb93a2c, redD = 0x8c2620, cream = 0xf2e4c6, lea = 0x5c3a24, boot = 0x3a261a, hair = 0x6a3a20;
+  const skin = 0xf3c9a2, red = 0xb93a2c, redD = 0x8c2620, cream = 0xf2e4c6, lea = 0x5c3a24, boot = 0x3a261a, brow = 0x6a3a20;
   const leg = s => { const p = pivot(s * 0.18, 0.84, 0, body); put(p, geo('h-th', K => K.box(0.29, 0.46, 0.32, 0x54443a, 0, -0.18, 0).box(0.33, 0.14, 0.36, red, 0, -0.02, 0)), mat); const kn = pivot(0, -0.4, 0, p); put(kn, geo('h-sh', K => K.box(0.25, 0.34, 0.28, boot, 0, -0.14, 0).box(0.31, 0.12, 0.34, lea, 0, -0.03, 0).box(0.29, 0.17, 0.45, boot, 0, -0.35, 0.07).box(0.31, 0.06, 0.48, 0x20140e, 0, -0.42, 0.07).box(0.2, 0.18, 0.08, 0xc9d1d9, 0, 0.02, 0.17, STEEL)), mat); p.userData.kn = kn; return p; };
   const legL = leg(-1), legR = leg(1);
   put(body, geo('h-torso', K => {
@@ -81,33 +86,31 @@ export function buildHero() {
     K.plate([[-0.3, 0.26], [-0.33, -0.06], [-0.16, -0.28], [0.16, -0.28], [0.33, -0.06], [0.3, 0.26], [0.12, 0.2], [-0.12, 0.2]], 0.11, 0xd3dbe4, 0, 1.33, 0.27, STEEL); K.add(new THREE.OctahedronGeometry(0.085), 0xffb83d, 0, 1.33, 0.36, { em: 1.6 });
     K.box(0.1, 0.9, 0.05, lea, 0.02, 1.28, -0.28, { r: [0, 0, 0.7] });
     // scarf
-    K.torus(0.25, 0.1, 0xf2b13a, 0, 1.63, 0.01, { r: [1.45, 0, 0], a: 6, b2: 12, s: [1.1, 0.95, 1], jit: 0.08 }); K.box(0.15, 0.4, 0.07, 0xf2b13a, 0.16, 1.42, 0.35, { r: [-0.12, 0, 0.12] }); K.box(0.13, 0.28, 0.06, 0xe09a2a, 0.02, 1.47, 0.36, { r: [-0.1, 0, -0.1] });
-  }), mat);
+    K.torus(0.25, 0.1, 0xf2b13a, 0, 1.63, 0.01, { r: [1.45, 0, 0], a: 6, b2: 12, s: [1.1, 0.95, 1], jit: 0.08 }); }), mat);
+  const scarf = put(body, geo('h-scarf', K => { K.box(0.15, 0.4, 0.07, 0xf2b13a, 0.16, 1.42, 0.35, { r: [-0.12, 0, 0.12] }); K.box(0.13, 0.28, 0.06, 0xe09a2a, 0.02, 1.47, 0.36, { r: [-0.1, 0, -0.1] }); }), mat); // the loose ends, tucked away under armour
   const head = pivot(0, 1.63, 0, body);
   put(head, geo('h-head', K => {
-    K.box(0.6, 0.56, 0.54, skin, 0, 0.32, 0.01, { b: 0.13, grad: 0.1 }); K.box(0.09, 0.09, 0.09, 0xe8b48c, 0, 0.27, 0.29); for (const s of [-1, 1]) { K.box(0.085, 0.13, 0.04, 0x1c1410, s * 0.145, 0.33, 0.275, { b: 0.02, rough: 0.2 }); K.box(0.03, 0.035, 0.02, 0xffffff, s * 0.145 + 0.02, 0.37, 0.297, { em: 0.6, b: 0 }); K.box(0.13, 0.035, 0.04, hair, s * 0.15, 0.435, 0.28, { r: [0, 0, -s * 0.12] }); K.box(0.07, 0.03, 0.02, 0xf09a80, s * 0.21, 0.23, 0.278, { b: 0 }); K.box(0.1, 0.15, 0.13, skin, s * 0.32, 0.29, 0); }
-    K.box(0.12, 0.025, 0.03, 0xa85a48, 0.01, 0.16, 0.28, { b: 0 });
-    // chunky swept hair
-    const h = (w, hh, d, x, y, z, r, c = hair) => K.box(w, hh, d, c, x, y, z, { r, b: 0.05, jit: 0.1 }); h(0.68, 0.26, 0.62, 0, 0.61, -0.03, [-0.08, 0, 0]); h(0.68, 0.46, 0.2, 0, 0.42, -0.27, [0.05, 0, 0]);
-    h(0.26, 0.2, 0.2, -0.22, 0.56, 0.24, [0.3, 0.2, 0.35]); h(0.28, 0.22, 0.2, 0.04, 0.6, 0.27, [0.35, 0, -0.2]); h(0.22, 0.2, 0.18, 0.25, 0.54, 0.22, [0.3, -0.2, -0.5]); h(0.12, 0.3, 0.26, -0.32, 0.42, -0.08, [0, 0, 0.06]); h(0.12, 0.3, 0.26, 0.32, 0.42, -0.08, [0, 0, -0.06]); h(0.2, 0.3, 0.2, 0.05, 0.77, -0.1, [-0.7, 0, -0.3], 0x7d4828); h(0.18, 0.24, 0.18, -0.16, 0.74, -0.06, [-0.6, 0, 0.5], 0x7d4828); h(0.24, 0.24, 0.24, 0, 0.62, -0.38, [-0.6, 0, 0]);
+    face(K, { skin, brow });
   }), mat);
+  // chunky swept hair, hidden under a helm
+  const hairMesh = put(head, geo('h-hair', hair), mat);
   // three-piece cape
   const cape = []; let par = pivot(0, 1.57, -0.27, body); cape.push(par);
   for (let i = 0; i < 3; i++) { const w = 0.66 + i * 0.13; put(par, geo('h-cape' + i, K => { K.box(w, 0.42, 0.055, [0xa52d23, 0x982820, 0x8a231c][i], 0, -0.19, 0, { jit: 0.03, grad: 0.12 }); if (i === 2) for (let k = 0; k < 5; k++) K.box(w / 5 - 0.012, 0.07, 0.066, 0xf2c14e, (k - 2) * w / 5, -0.36, 0, { jit: 0.05 }); }), mat); if (i < 2) { par = pivot(0, -0.38, 0, par); cape.push(par); } }
   const arm = s => {
-    const a = pivot(s * 0.47, 1.5, 0, body); put(a, geo('h-ua' + s, K => { K.box(0.23, 0.38, 0.25, cream, 0, -0.16, 0); K.add(new THREE.SphereGeometry(0.25, 8, 4, 0, TAU, 0, 1.5), 0xd3dbe4, s * 0.03, 0, 0, { s: [1.05, 0.95, 1.15], ...STEEL }); K.torus(0.25, 0.03, 0xf0c050, s * 0.03, -0.01, 0, { r: [1.57, 0, 0], b2: 10, s: [1.05, 1.12, 1], ...GOLD }); }), mat);
+    const a = pivot(s * 0.47, 1.5, 0, body); put(a, geo('h-ua' + s, K => { K.box(0.23, 0.38, 0.25, cream, 0, -0.16, 0); K.ball(0.222, cream, s * 0.03, -0.01, 0, { s: [1.02, 0.85, 1.12], m: 'cloth' }); K.add(new THREE.SphereGeometry(0.25, 20, 8, 0, TAU, 0, 1.5), 0xb9c3ce, s * 0.03, 0, 0, { s: [1.05, 0.95, 1.15], ...STEEL, rough: 0.46 }); K.torus(0.25, 0.03, 0xf0c050, s * 0.03, -0.01, 0, { r: [1.57, 0, 0], b2: 10, s: [1.05, 1.12, 1], ...GOLD }); }), mat);
     const f = pivot(0, -0.34, 0, a); put(f, geo('h-fa', K => K.box(0.22, 0.28, 0.24, lea, 0, -0.12, 0).box(0.255, 0.07, 0.275, 0xf0c050, 0, -0.02, 0, GOLD).box(0.2, 0.2, 0.22, skin, 0, -0.31, 0.01, { b: 0.06 }).box(0.07, 0.12, 0.08, skin, 0, -0.29, 0.13)), mat); a.userData.el = f; a.userData.hand = pivot(0, -0.33, 0, f); return a;
   };
   const armL = arm(-1), armR = arm(1);
   const lan = pivot(-0.42, 0.98, 0.06, body);
   put(lan, geo('h-lan', K => { K.box(0.15, 0.17, 0.15, 0xffc860, 0, -0.17, 0, { em: 2.2, b: 0.02 }); K.cone(0.14, 0.09, 4, 0x3a3742, 0, -0.04, 0, { r: [0, 0.785, 0], ...STEEL }); K.box(0.19, 0.035, 0.19, 0x3a3742, 0, -0.27, 0, STEEL); for (const i of [-1, 1]) for (const j of [-1, 1]) K.box(0.025, 0.2, 0.025, 0x3a3742, i * 0.08, -0.17, j * 0.08, STEEL); K.torus(0.05, 0.012, 0x3a3742, 0, 0.03, 0, { b2: 8 }); }), mat, false); const lg = glow(0xffb04a, 1.3, 0.55); lg.position.y = -0.17; lan.add(lg);
-  return { root, body, legL, legR, armL, armR, head, cape, lan, lg, handL: armL.userData.hand, handR: armR.userData.hand, mat, wpn: [] };
+  return { hair: hairMesh, scarf, root, body, legL, legR, armL, armR, head, cape, lan, lg, handL: armL.userData.hand, handR: armR.userData.hand, mat, wpn: [] };
 }
 
 /* =========================================================
    ENEMIES
    ========================================================= */
-function rig(e, key, d, f) {
+export function rig(e, key, d, f) {
   const m = e.mat, body = new THREE.Group(); body.rotation.order = 'YXZ'; e.g.add(body);
   put(body, geo(key + '-t', f.torso), m);
   const legL = pivot(-d.lx, d.hip, 0, body), legR = pivot(d.lx, d.hip, 0, body); put(legL, geo(key + '-l-1', K => f.leg(K, -1)), m); put(legR, geo(key + '-l1', K => f.leg(K, 1)), m);
@@ -115,7 +118,7 @@ function rig(e, key, d, f) {
   const armL = pivot(-d.ax, d.sh, 0, body), armR = pivot(d.ax, d.sh, 0, body); put(armL, geo(key + '-a-1', K => f.arm(K, -1)), m); put(armR, geo(key + '-a1', K => f.arm(K, 1)), m);
   e.parts = { body, legL, legR, armL, armR, head, k: d.k || 1, bob: d.bob || 0.06 }; return e.parts;
 }
-const eyes = (K, x, y, z, r, c, em, sq = 1) => { for (const s of [-1, 1]) K.box(r * 2, r * 2 * sq, r, c, s * x, y, z, { em, b: r * 0.4, jit: 0, grad: 0, rough: 0.2 }); };
+export const eyes = (K, x, y, z, r, c, em, sq = 1) => { for (const s of [-1, 1]) K.box(r * 2, r * 2 * sq, r, c, s * x, y, z, { em, b: r * 0.4, jit: 0, grad: 0, rough: 0.2 }); };
 
 export const BUILD = {
   slime(e, v) {

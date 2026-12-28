@@ -1,28 +1,55 @@
-// Automated QA for Lanternfall. Serve dist/ on :8765, then: node qa/qa.js [screenshot-dir] [part]
-// Without a part number, all six parts run side by side in their own browsers.
-const { chromium } = require('playwright');
-const OUT = process.argv[2] || '/tmp/claude-0/s/625558229521/scratchpad/shots';
+// Automated QA for Lanternfall. Build first, then: node qa/qa.js [screenshot-dir] [part]
+// Without a part number, everything runs side by side, each part in its own browser.
+const { serve } = require('./server');
+const { launch, seen } = require('./browser');
+const OUT = process.argv[2] || require('path').join(require('os').tmpdir(), 'lanternfall-qa');
 require('fs').mkdirSync(OUT, { recursive: true });
 
-const PARTS = 6, part = +process.argv[3] || 0;
+const PARTS = 6;
+const part = +process.argv[3] || 0;
 if (!part) {
-  const { spawn } = require('child_process'); let left = PARTS, code = 0, pass = 0, total = 0;
-  for (let i = 1; i <= PARTS; i++) { let out = ''; const c = spawn(process.execPath, [__filename, OUT, i], { env: process.env }); c.stdout.on('data', d => { out += d; }); c.stderr.on('data', d => { out += d; });
-    c.on('close', k => { console.log(`--- part ${i}\n${out.trim()}`); code = code || k; pass += (out.match(/^PASS/gm) || []).length; total += (out.match(/^(PASS|FAIL)/gm) || []).length; if (!--left) { console.log(`\nTOTAL ${pass}/${total} passed`); process.exit(code); } }); }
+  // the six parts below, and every file in qa/parts
+  const { spawn } = require('child_process');
+  const jobs = Array.from({ length: PARTS }, (_, i) => [`part ${i + 1}`, [__filename, OUT, i + 1]]);
+  for (const f of require('fs').readdirSync(`${__dirname}/parts`)) jobs.push([f, [`${__dirname}/parts/${f}`, OUT]]);
+  const AT_ONCE = 6;
+  let code = 0, pass = 0, total = 0, running = 0;
+  const next = () => {
+    if (!jobs.length && !running) { console.log(`\nTOTAL ${pass}/${total} passed`); process.exit(code); }
+    if (!jobs.length || running >= AT_ONCE) return;
+    const [name, args] = jobs.shift();
+    let out = '';
+    running++;
+    const c = spawn(process.execPath, args.map(String), { env: process.env });
+    c.stdout.on('data', d => { out += d; });
+    c.stderr.on('data', d => { out += d; });
+    c.on('close', k => {
+      const died = k && !/^FAIL/m.test(out);
+      console.log(`--- ${name}${died ? ' STOPPED EARLY' : ''}\n${out.trim()}`);
+      code = code || k;
+      pass += (out.match(/^PASS/gm) || []).length;
+      total += (out.match(/^(PASS|FAIL)/gm) || []).length;
+      running--;
+      next();
+    });
+    next();
+  };
+  next();
   return;
 }
 const results = [];
 const check = (name, ok, info = '') => { results.push({ name, ok, info }); console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${info ? '  — ' + info : ''}`); };
 
 (async () => {
-  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  const server = await serve(), URL = server.url;
+  const browser = await launch();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } }); await seen(page);
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|net::/.test(m.text())) errors.push('console: ' + m.text()); });
   // game logic is tested on Low so the software renderer keeps up; part 5 renders every tier
   await page.addInitScript(() => { try { localStorage.setItem('lanternfall.gfx', 'low'); } catch (e) { /* about:blank */ } });
-  await page.goto('http://localhost:8765/index.html');
+  await page.goto(URL);
   await page.waitForFunction(() => window.__game && !document.getElementById('loading'), null, { timeout: 30000 });
   await page.waitForTimeout(1500);
   await page.screenshot({ path: `${OUT}/01-title.png` });
@@ -97,24 +124,12 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     g.dropSkill('dragon');
     g.sim(0.8, { bot: false, fx: true });
     const gotSkill = (g.P.skills.dragon || 0) === 1;
-    g.dropWeapon('hammer');
-    const pkw = g.pickups.find(p => p.kind === 'weapon');
-    g.P.x = pkw.x; g.P.z = pkw.z;
-    g.sim(0.7, { bot: false, fx: true });
-    const swapped = g.P.weapon.type === 'hammer';
-    const oldDropped = g.pickups.some(p => p.kind === 'weapon' && p.key === 'sword');
-    // standing on the old weapon must not ping-pong
-    g.sim(1.5, { bot: false, fx: true });
-    const stable = g.P.weapon.type === 'hammer';
     // same weapon -> level up
-    g.dropWeapon('hammer'); const p2 = g.pickups.find(p => p.kind === 'weapon' && p.key === 'hammer');
+    const p2 = g.dropWeapon('sword');
     g.P.x = p2.x; g.P.z = p2.z; g.sim(0.7, { bot: false, fx: true });
-    return { gotSkill, swapped, oldDropped, stable, lvl: g.P.weapon.lvl };
+    return { gotSkill, lvl: g.P.weapon.lvl };
   });
   check('skill orb pickup grants skill', pk.gotSkill);
-  check('weapon pickup swaps weapon', pk.swapped);
-  check('old weapon dropped on swap', pk.oldDropped);
-  check('no weapon ping-pong when standing still', pk.stable);
   check('same weapon pickup levels up', pk.lvl === 2, `lvl=${pk.lvl}`);
 
   // --- boon screen UI
@@ -133,7 +148,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   // --- wave sizes grow
   const sizes = await page.evaluate(() => __game.WAVES.map(w => Object.values(w.mix).reduce((a, b) => a + b, 0)));
   const bossW = await page.evaluate(() => __game.WAVES.map(w => !!w.boss));
-  check('each wave brings more enemies (excluding boss waves)', sizes.every((s, i) => i === 0 || s >= sizes[i - 1] || bossW[i]), sizes.join(','));
+  check('each wave brings more enemies (excluding boss waves)', sizes.every((s, i) => i === 0 || s >= sizes[i - 1] || bossW[i] || i === 20), sizes.join(','));
 
   }
 
@@ -142,7 +157,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     const r = await page.evaluate((w) => {
       const g = __game; g.start(w);
       const t0 = performance.now();
-      const res = g.sim(1500, { bot: true, god: true });
+      const res = g.sim(3600, { bot: true, god: true });
       const scaleOk = g.enemies.length === 0;
       return { ...res, kills: g.S.kills, err: g.S.errors, ms: Math.round(performance.now() - t0), time: Math.round(g.S.time), scene: g.sceneCount(), timers: g.timers.length, teles: g.teles.length, scaleOk };
     }, w);
@@ -183,14 +198,13 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.evaluate(() => { const g = __game; g.start('sword'); g.jumpWave(3); g.S.god = false; g.P.hp = 5; g.P.inv = 0; g.hurt(999, g.P.x + 1, g.P.z); });
   await page.waitForTimeout(1600);
   check('game over screen', await page.isVisible('#over') && await page.evaluate(() => __game.S.phase === 'over'));
-  check('retry-from-wave button offered', await page.isVisible('#retryWave'));
   await page.screenshot({ path: `${OUT}/07-over.png` });
-  await page.click('#retryWave');
-  check('retry resumes from checkpoint wave 3', await page.evaluate(() => __game.S.wave === 3 && __game.S.phase !== 'over'));
+  await page.click('#againBtn');
+  check('play again starts a new run at wave 1', await page.evaluate(() => __game.S.wave === 1 && __game.S.phase !== 'over'));
   await page.evaluate(() => { __game.S.god = true; });
 
   // --- victory screen (real UI)
-  await page.evaluate(() => { const g = __game; g.start('bow'); g.sim(1500, { god: true }); });
+  await page.evaluate(() => { const g = __game; g.start('bow'); for (let i = 0; i < 40 && g.S.phase !== 'won'; i++) g.sim(100, { god: true }); });
   await page.waitForTimeout(2300);
   check('victory screen', await page.isVisible('#over') && await page.evaluate(() => __game.S.phase === 'won'));
   await page.screenshot({ path: `${OUT}/08-victory.png` });
@@ -214,15 +228,20 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     await page.keyboard.press('Escape'); await page.waitForTimeout(500);
     check('pausing muffles the music', (await st()).lid < 1000);
     await page.screenshot({ path: `${OUT}/12-pause-sound.png` });
-    await page.click('#pause .musicBtn');
-    check('music button turns music off and remembers it', await page.evaluate(() => !__game.audio.opt.music && localStorage.getItem('lanternfall.music') === 'off' && document.querySelector('#pause .musicBtn b').textContent === 'Off'));
-    await page.click('#pause .musicBtn'); await page.click('#pause .muteBtn');
+    const vol = () => page.evaluate(async () => { await new Promise(r => setTimeout(r, 500)); const m = __game.audio.mixer; return { label: document.querySelector('#pause .musicBtn b').textContent, gain: +m.music.gain.value.toFixed(2), rev: +m.musRev.gain.value.toFixed(2), sfx: +m.sfx.gain.value.toFixed(2), saved: localStorage.getItem('lanternfall.music') + ' ' + localStorage.getItem('lanternfall.musicVol') }; });
+    const steps = [await vol()]; for (let i = 0; i < 4; i++) { await page.click('#pause .musicBtn'); steps.push(await vol()); }
+    check('music starts at medium and the button steps low, off, high, medium', steps.map(s => s.label).join() === 'Medium,Low,Off,High,Medium', steps.map(s => s.label).join());
+    check('each step changes the music volume and leaves effects alone', steps.map(s => s.gain).join() === '0.3,0.12,0,0.66,0.3' && steps.every(s => s.rev === s.gain && s.sfx === 1.45), JSON.stringify(steps));
+    check('music volume is remembered', steps.slice(1).map(s => s.saved).join() === 'on low,off low,on high,on medium', steps.map(s => s.saved).join());
+    await page.click('#pause .musicBtn'); await page.keyboard.press('m'); const hushed = await vol(); await page.keyboard.press('m'); const again = await vol();
+    check('M silences everything and brings back the same music volume', hushed.gain === 0 && hushed.sfx === 0 && again.label === 'Low' && again.gain === 0.12, JSON.stringify([hushed, again]));
+    await page.click('#pause .muteBtn');
     check('sound button only affects effects', await page.evaluate(() => __game.audio.opt.music && !__game.audio.opt.sfx && !__game.audio.play('tap')));
     await page.click('#pause .muteBtn'); await page.click('#resumeBtn'); await page.waitForTimeout(500);
     check('resuming opens the music up again', (await st()).lid > 10000);
     const songs = await page.evaluate(async () => { const out = []; for (const w of [5, 6, 8, 10]) { __game.S.god = true; __game.jumpWave(w); await new Promise(r => setTimeout(r, 250)); out.push(__game.audio.mixer.cur.name); } return out; });
-    check('boss, dusk, night and final waves change the song', songs.join() === 'boss,dusk,night,last', songs.join());
-    await page.evaluate(() => { __game.S.god = false; __game.P.skills = {}; __game.P.inv = 0; __game.P.shieldReady = false; __game.hurt(9999, 0, 0); }); await page.waitForTimeout(300);
+    check('boss, dusk, night and final waves change the song', songs.join() === 'ogre,dusk,night,golem', songs.join());
+    await page.evaluate(() => { __game.S.god = false; __game.S.retries = 0; __game.P.skills = {}; __game.P.inv = 0; __game.P.shieldReady = false; __game.P.stood = true; __game.hurt(9999, 0, 0); }); await page.waitForTimeout(300);
     check('falling plays the defeat song', (await st()).song === 'defeat');
         const heard = await page.evaluate(() => { const g = __game; Object.keys(g.audio.mixer.last).forEach(k => delete g.audio.mixer.last[k]); g.start('sword'); g.give('dragon', 2); g.give('lightning', 2); g.jumpWave(5); g.sim(14, { fx: true, god: true }); return Object.keys(g.audio.mixer.last); });
     check('a fight triggers its sounds', ['swingSword', 'dragonFire', 'zap', 'boom', 'portal', 'portalBig', 'roarOgre', 'stepGrass'].every(k => heard.includes(k)) && heard.length > 14, `${heard.length} kinds: ${heard.join(' ')}`);
@@ -232,16 +251,16 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
       window.requestAnimationFrame = () => 0; // stop drawing so the renders get the processor
       const a = __game.audio, m = (b) => { let p = 0, s = 0; for (let c = 0; c < 2; c++) for (const v of b.getChannelData(c)) { if (!(Math.abs(v) <= 1)) return { p: 9, db: 0 }; p = Math.max(p, Math.abs(v)); s += v * v; } return { p, db: 10 * Math.log10(s / b.length / 2 + 1e-12) }; };
       const fx = [], so = [];
-      for (const n in a.SFX) { const x = m(await a.bounce(a.SFX[n][0] + 0.2, q => q.play(n))); if (x.p < 0.01 || x.p > 0.99) fx.push(n + ' ' + x.p.toFixed(2)); }
+      for (const n in a.SFX) { const x = m(await a.bounce(a.SFX[n].secs + 0.2, q => q.play(n))); if (x.p < 0.01 || x.p > 0.99) fx.push(n + ' ' + x.p.toFixed(2)); }
       for (const n in a.SONGS) { const x = m(await a.bounce(6, q => { q.level = 1; q.song(n); })); so.push([n, +x.p.toFixed(2), +x.db.toFixed(1)]); }
       return { fx, so, n: Object.keys(a.SFX).length };
     });
     check('every effect is audible and clean', !r.fx.length, `${r.n} effects ${r.fx.join()}`);
     check('every song is audible, level and unclipped', r.so.every(x => x[1] < 0.97 && x[2] > -30 && x[2] < -12), JSON.stringify(r.so));
     // a phone that refuses sound at first: the game must say so, then recover on a later tap
-    const p2 = await browser.newPage({ viewport: { width: 390, height: 844 } }); p2.on('pageerror', e => errors.push('blocked page: ' + e.message));
+    const p2 = await browser.newPage({ viewport: { width: 390, height: 844 } }); await seen(p2); p2.on('pageerror', e => errors.push('blocked page: ' + e.message));
     await p2.addInitScript(() => { try { localStorage.setItem('lanternfall.gfx', 'low'); } catch (e) { /* */ } const A = window.AudioContext; let n = 0; window.AudioContext = class extends A { constructor(o) { super(o); if (!n++) { this.suspend(); this.resume = () => new Promise(() => {}); } } }; });
-    await p2.goto('http://localhost:8765/index.html'); await p2.waitForFunction(() => window.__game && !document.getElementById('loading'), null, { timeout: 30000 });
+    await p2.goto(URL); await p2.waitForFunction(() => window.__game && !document.getElementById('loading'), null, { timeout: 30000 });
     await p2.click('.wpick[data-w="bow"]'); const note = await p2.waitForFunction(() => !document.getElementById('soundNote').hidden, null, { timeout: 15000 }).then(() => true, () => false);
     check('blocked sound is explained on screen', note); await p2.screenshot({ path: `${OUT}/13-sound-blocked.png` });
     await p2.click('.wpick[data-w="sword"]'); const back = await p2.waitForFunction(() => __game.audio.ready && !__game.audio.blocked() && document.getElementById('soundNote').hidden && __game.audio.mixer.cur.name === 'title', null, { timeout: 15000 }).then(() => true, () => false);
@@ -261,7 +280,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     check('invalid pixels cannot spread', blot.planted > 0 && blot.bad < 50, JSON.stringify(blot));
     await page.reload(); await page.waitForFunction(() => window.__game && !document.getElementById('loading'), null, { timeout: 30000 });
     // shown in a frame taller than the screen, the dash button must stay visible
-    const pf = await browser.newPage({ viewport: { width: 390, height: 700 }, hasTouch: true }); await pf.setContent('<body style="margin:0;height:100vh;overflow:hidden"><iframe src="http://localhost:8765/index.html" style="border:0;width:390px;height:790px"></iframe>', { waitUntil: 'commit' });
+    const pf = await browser.newPage({ viewport: { width: 390, height: 700 }, hasTouch: true }); await pf.setContent(`<body style="margin:0;height:100vh;overflow:hidden"><iframe src="${URL}" style="border:0;width:390px;height:790px"></iframe>`, { waitUntil: 'commit' });
     const fr = pf.frames()[1] || await pf.waitForEvent('frameattached'); await fr.waitForFunction(() => window.__game && !document.getElementById('loading'), null, { timeout: 30000 }); await fr.evaluate(() => { document.body.classList.add('touch'); __game.start('sword'); }); await pf.waitForTimeout(2600);
     const db = await fr.evaluate(() => document.getElementById('dashBtn').getBoundingClientRect().bottom); check('dash button stays on screen in a tall frame', db > 0 && db < 690, `bottom ${db} of 700`); await pf.close();
   // --- every graphics tier draws, and the button cycles and remembers
@@ -278,9 +297,9 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   // --- mobile layout + touch joystick
   await page.goto('about:blank');
   const m = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
-  const mp = await m.newPage(); await mp.addInitScript(() => localStorage.setItem('lanternfall.gfx', 'medium'));
+  const mp = await m.newPage(); await seen(mp); await mp.addInitScript(() => localStorage.setItem('lanternfall.gfx', 'medium'));
   mp.on('pageerror', e => errors.push('mobile pageerror: ' + e.message));
-  await mp.goto('http://localhost:8765/index.html');
+  await mp.goto(URL);
   await mp.waitForFunction(() => window.__game && !document.getElementById('loading'));
   await mp.waitForTimeout(800);
   await mp.screenshot({ path: `${OUT}/09-mobile-title.png` });

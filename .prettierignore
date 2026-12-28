@@ -1,0 +1,13 @@
+dist
+node_modules
+index.html
+src/*.txt
+src/data/enemies.js
+src/data/weapons.js
+src/fx.js
+src/models.js
+src/music.js
+src/world.js
+qa/qa.js
+*.md
+*.json

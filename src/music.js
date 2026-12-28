@@ -1,15 +1,13 @@
 // The score. One four-note lantern tune (A D E F#) runs through every song: a lullaby on the title,
-// a village dance by day, a minor-key chase at dusk, and a war cry against the bosses.
+// a village dance by day, a minor-key chase at dusk. The songs for the later waves and the bosses are in songs/.
 // Notes are "NAME:eighths" (one eighth when left out, "-" rests). Patterns: digits pick chord notes, X x o are loud to soft hits.
+import { mel, arp, pad, drum } from './songs/parts.js';
+import { mist, storm, ember } from './songs/late-waves.js';
+import { ogre, golem, lich, dragon, king, abyss } from './songs/bosses.js';
+
 const NOTE = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 export const midi = s => { const m = /^([A-G])([#b]?)(-?\d)$/.exec(s); return NOTE[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + 12 * (+m[3] + 1); };
 export function chord(s) { const m = /^([A-G])([#b]?)(m|dim|sus)?$/.exec(s), r = (NOTE[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? 11 : 0)) % 12; return { root: r, iv: { m: [0, 3, 7], dim: [0, 3, 6], sus: [0, 5, 7] }[m[3]] || [0, 4, 7] }; }
-
-// part shorthands -------------------------------------------------------------
-const mel = (i, notes, o = {}) => ({ i, notes, layer: 'lead', vol: 0.3, ...o });
-const arp = (i, pat, o = {}) => ({ i, pat, layer: 'base', vol: 0.2, oct: 4, ...o });
-const pad = (i, o = {}) => ({ i, pad: true, layer: 'base', vol: 0.1, oct: 4, rev: 0.5, ...o });
-const drum = (i, hits, o = {}) => ({ i, hits, layer: 'perc', vol: 0.3, rev: 0.12, ...o });
 
 /* title: 3/4 lullaby ------------------------------------------------------- */
 const tA = 'A4:2 D5:2 E5:2 | F#5:4 E5 D5 | B4:2 D5:2 G5:2 | E5:6 | F#5:2 G5:2 A5:2 | A5:3 F#5 C#5:2 | D5:2 E5 D5 B4:2 | C#5:4 A4:2';
@@ -80,30 +78,16 @@ const night = {
   },
 };
 
-/* boss: war drums ------------------------------------------------------------ */
-const bA = 'D4:3 A4:3 Ab4:2 | G4:3 F4:3 D4:2 | Eb4:3 Bb4:3 G4:2 | A4:6 F4:2 | D5:3 Bb4:3 F4:2 | G4:3 Bb4:3 D5:2 | Eb5:4 D5:2 Bb4:2 | C#5:4 E5:2 A4:2';
-const bB = 'A4 D5 E5 F5:3 E5 D5 | F5:3 D5:3 Bb4:2 | E5:3 G5:3 C5:2 | E5:4 C#5:4 | A5 F5 D5 A5:3 G5 F5 | Bb5:3 F5:3 D5:2 | C6:3 G5:3 E5:2 | A5:8';
-const bcA = 'Dm Dm Eb Dm Bb Gm Eb A', bcB = 'Dm Bb C A Dm Bb C A';
-const bSp = arp('spic', '0010002000100120', { vol: 0.25, oct: 3, rev: 0.2 }), bBass = arp('bass', '0.00..0.0.00..2.', { vol: 0.42, oct: 2 }), bHi = arp('spic', '3.4.5.4.3.4.5.4.', { vol: 0.13, oct: 4, layer: 'high', pan: 0.3 });
-const bDr = [drum('taiko', ['X..x..X...x.X...', 'X..x..X.x.x.X.xx'], { vol: 0.48, layer: 'base', rev: 0.25 }), drum('snare', ['....X..o....X.oo', '....X..o.oo.X.xx'], { vol: 0.22 }), drum('tom', ['..x...x...x...x.', '..x...x.xxx.xxxx'], { vol: 0.16, pan: -0.25 }), drum('tamb', ['x.x.x.x.x.x.x.x.'], { vol: 0.07, pan: 0.35, layer: 'high' })];
-const boss = {
-  bpm: 152, beats: 4, key: 2, order: 'I A B A2 B2', sections: {
-    I: { chords: 'Dm Dm Eb A', parts: [bSp, bBass, ...bDr, cr] },
-    A: { chords: bcA, parts: [bSp, bBass, ...bDr, cr, mel('brass', bA, { vol: 0.24, rev: 0.3 }), pad('choir', { vol: 0.06, layer: 'high' })] },
-    B: { chords: bcB, parts: [bSp, bBass, bHi, ...bDr, cr, mel('fiddle', bB, { vol: 0.2, pan: 0.15 }), pad('choir', { vol: 0.13 }), pad('strings', { vol: 0.07 })] },
-    A2: { chords: bcA, parts: [bSp, bBass, bHi, ...bDr, cr, mel('brass', bA, { vol: 0.22, rev: 0.3 }), mel('brass', bA, { vol: 0.12, up: 12, pan: 0.3, rev: 0.3 }), pad('strings', { vol: 0.08 })] },
-    B2: { chords: bcB, parts: [bSp, bBass, bHi, ...bDr, cr, mel('brass', bB, { vol: 0.18, up: -12, rev: 0.3 }), mel('fiddle', bB, { vol: 0.17, pan: 0.2 }), mel('flute', bB, { vol: 0.13, pan: -0.2 }), pad('choir', { vol: 0.15 })] },
-  },
-};
-const last = { ...boss, bpm: 160, shift: 2, order: 'B A2 B2 A' }; // the Golem King: faster, higher, straight into the choir
-
-export const SONGS = { title, dawn, defeat, day, dusk, night, boss, last };
+export const SONGS = { title, dawn, defeat, day, dusk, night, mist, storm, ember, ogre, golem, lich, dragon, king, abyss };
 
 /* turn a song into bars of timed notes (times in sixteenths) ----------------- */
 const VEL = { X: 1, x: 0.72, o: 0.42 };
 export function compile(song) {
+  return { bars: barsOf(song, song.order), rage: song.rage && barsOf(song, song.rage), spb: song.beats * 4, bpm: song.bpm, key: (song.key + (song.shift || 0)) % 12 };
+}
+function barsOf(song, order) {
   const spb = song.beats * 4, bars = [];
-  for (const name of song.order.split(' ')) {
+  for (const name of order.split(' ')) {
     const sec = song.sections[name], chords = sec.chords.split(' ').map(chord), first = bars.length;
     chords.forEach(c => bars.push({ sec: name, chord: c, ev: [] }));
     sec.parts.forEach(p => {
@@ -129,5 +113,5 @@ export function compile(song) {
       else chords.forEach((c, b) => { const h = p.hits[b % p.hits.length]; for (let t = 0; t < h.length; t++) if (VEL[h[t]]) bars[first + b].ev.push({ p, t, d: 0, m: 0, v: VEL[h[t]] }); });
     });
   }
-  return { bars, spb, bpm: song.bpm, key: (song.key + (song.shift || 0)) % 12 };
+  return bars;
 }
