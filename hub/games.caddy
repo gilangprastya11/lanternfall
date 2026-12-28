@@ -6,6 +6,7 @@ game.brainmelter.org {
 	# the games find their files only with the slash at the end
 	redir /tennis /tennis/
 	redir /lanternfall /lanternfall/
+	redir /officesim /officesim/
 
 	handle_path /tennis/* {
 		reverse_proxy localhost:3001
@@ -16,6 +17,16 @@ game.brainmelter.org {
 		encode gzip
 		header Cache-Control no-cache
 		file_server
+	}
+
+	# Corner Office: plain files straight from its GitHub repo, no build step
+	handle_path /officesim/* {
+		root * /opt/games/officesim
+		encode gzip
+		header Cache-Control no-cache
+		file_server {
+			hide .git
+		}
 	}
 
 	# how many people have played, see players.py

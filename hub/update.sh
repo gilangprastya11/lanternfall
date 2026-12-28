@@ -2,6 +2,7 @@
 # Run on the server: gets the newest games from GitHub and puts them online.
 #   bash /opt/games/lanternfall/hub/update.sh          the page with all games, and Lanternfall
 #   bash /opt/games/lanternfall/hub/update.sh tennis   Tennis Yuk (matches that are being played stop)
+#   bash /opt/games/lanternfall/hub/update.sh officesim   Corner Office
 # If a step fails, the old version stays online.
 set -euo pipefail
 
@@ -66,11 +67,22 @@ tennis() {
   echo "Done. Tennis is online."
 }
 
+# Corner Office has no build step: the files in its repo are the game.
+officesim() {
+  if [ -d "$GAMES/officesim/.git" ]; then
+    git -C "$GAMES/officesim" pull --ff-only
+  else
+    git clone --depth 1 https://github.com/gilangprastya11/office-sim.git "$GAMES/officesim"
+  fi
+  echo "Done. Corner Office is online."
+}
+
 # read completely before it runs, because git pull may change this file
 main() {
   case "${1:-pages}" in
     pages) pages ;;
     tennis) tennis ;;
+    officesim) officesim ;;
     *) echo "Unknown: $1" && return 1 ;;
   esac
 }

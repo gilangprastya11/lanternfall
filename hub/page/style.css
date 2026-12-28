@@ -17,6 +17,11 @@
   font-display: swap;
   src: url(fonts/bagel-fat-one.woff2) format('woff2');
 }
+@font-face {
+  font-family: 'Jersey 10';
+  font-display: swap;
+  src: url(fonts/jersey-10.woff2) format('woff2');
+}
 * {
   box-sizing: border-box;
   margin: 0;
@@ -264,6 +269,16 @@ main {
   background: #dcf53a;
   box-shadow: 0 0 0 0.065em #0b3a48;
   translate: -50%;
+}
+
+.officesim {
+  font-family: 'Jersey 10', monospace;
+  font-size: 17cqw;
+  color: #f3ebdd;
+  text-shadow: 0.05em 0.05em 0 #2b2232, 0 0 0.3em rgb(43 34 50 / 0.6);
+}
+.officesim i {
+  color: #f2c94c;
 }
 
 /* the chosen game grows over the page while it loads */
