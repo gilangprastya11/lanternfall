@@ -1,4 +1,5 @@
 // Cells, the Collector's upgrades and the harder levels: everything that stays between runs.
+const { play } = require('../browser');
 require('../check').run(async ({ page, check, shots, browser, url }) => {
   const bank = () => page.evaluate(() => JSON.parse(JSON.stringify(__game.BANK)));
   const reload = async () => {
@@ -126,7 +127,6 @@ require('../check').run(async ({ page, check, shots, browser, url }) => {
 
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const p = await phone.newPage();
-  await p.addInitScript(() => localStorage.setItem('lanternfall.story', '1'));
   await p.addInitScript(() => localStorage.setItem('lanternfall.gfx', 'low'));
   await p.goto(url);
   await p.waitForFunction(() => window.__game && !document.getElementById('loading'));
@@ -134,7 +134,7 @@ require('../check').run(async ({ page, check, shots, browser, url }) => {
   await p.screenshot({ path: `${shots}/collector-phone.png` });
   check('nothing sticks out on a phone', !(await cut(p)).wide);
   await p.tap('#collectorBack');
-  await p.tap('#startBtn');
+  await play(p);
   await p.waitForTimeout(2600);
   await p.evaluate(() => Object.assign(__game.P, { hp: 30, curse: 12, inv: 9 }));
   await p.tap('#flaskBtn');

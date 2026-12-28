@@ -6,7 +6,7 @@ A 3D low-poly roguelite survivor game for the browser, built with three.js. Made
 
 A traveller stops in a small village, buys a green stone, and then somebody screams: a portal has opened by the north road. Defend the village for 20 waves while the map grows out to a farm, a graveyard, old ruins and a fairground. Then walk through the portal and end it: 5 harder waves in the demon realm, and a duel with the Demon King.
 
-- **A story in five scenes**, told with dialogue you click through. No voices. Skip any scene with Esc, or watch the intro again from the title
+- **A story in five scenes**, told with dialogue you click through. No voices. Every new game starts with the intro. Skip any scene with Esc
 
 - **17 kinds of enemies** (wolves, bombers, shamans, shield knights, wraiths, spiders, imps, trolls, thornbacks, hell hounds, fiends...), each with its own attacks, and five elite traits
 - **5 bosses**, each with its own attacks, three phases and its own music: the Ogre Chieftain (wave 5), the Golem King (10), the Hollow Lich (15), the Ember Dragon (20), which burns lanes from the air and crashes back down, and the Demon King (25), who fights alone and switches between a sword, a spear and a hammer

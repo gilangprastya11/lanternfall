@@ -209,10 +209,14 @@ run(
 
     await page.reload();
     await page.waitForFunction(() => window.__game && !document.getElementById('loading'));
-    check('afterwards the title offers the intro again', await page.isVisible('#storyBtn'));
     await page.screenshot({ path: `${shots}/story-title.png` });
     await page.click('#startBtn');
-    check('and Play starts the fight at once', (await phase()) === 'intro');
+    check('the next Play tells the story again', (await phase()) === 'story');
+    await page.keyboard.down('Escape');
+    for (let i = 0; i < 3; i++) await page.keyboard.down('Escape'); // held down a little too long
+    await page.keyboard.up('Escape');
+    await page.waitForTimeout(300);
+    const after2 = await page.evaluate(() => ({ phase: __game.S.phase, wave: __game.S.wave, paused: __game.S.paused }));
+    check('Esc skips it and the fight starts, not paused', after2.phase === 'intro' && after2.wave === 1 && !after2.paused, after2);
   },
-  { story: true },
 );

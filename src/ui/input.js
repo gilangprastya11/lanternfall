@@ -14,7 +14,7 @@ import { castCircle } from '../hero/circle.js';
 import { botDir } from '../hero/bot.js';
 import { swapGear } from '../loot/pickups.js';
 import { startRun, togglePause, toTitle, renderTitle } from '../flow/run.js';
-import { begin, tellStory } from '../flow/begin.js';
+import { begin } from '../flow/begin.js';
 import { inStory, skipScene } from '../story/stage.js';
 import { nextLine } from './dialog.js';
 import { chooseBoon } from './boons.js';
@@ -73,7 +73,9 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 function toggleFullscreen() {
   if (document.fullscreenElement) document.exitFullscreen();
-  else document.documentElement.requestFullscreen?.().catch(() => {});
+  else document.documentElement.requestFullscreen?.()
+      .then(() => navigator.keyboard?.lock?.(['Escape'])) // Esc skips and pauses here too, holding it leaves full screen
+      .catch(() => {});
 }
 const DASH_KEYS = ['Space', 'ShiftLeft', 'ShiftRight'];
 const ACTIONS = {
@@ -103,7 +105,7 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (e.code === 'Escape' || e.code === 'KeyP') {
-    togglePause();
+    if (!e.repeat) togglePause(); // still held down from skipping the story
     return;
   }
   if (e.code === 'KeyM') {
@@ -217,10 +219,6 @@ $('startBtn').addEventListener('click', () => {
   sfx('tap');
   begin();
 });
-$('storyBtn').addEventListener('click', () => {
-  sfx('tap');
-  tellStory();
-});
 $('skipBtn').addEventListener('click', skipScene);
 for (const el of [canvas, $('dialog')]) el.addEventListener('pointerdown', () => inStory() && nextLine());
 $('continueBtn').addEventListener('click', () => {
@@ -244,7 +242,7 @@ $('quitBtn').addEventListener('click', () => {
 $('pauseBtn').addEventListener('click', () => togglePause());
 $('againBtn').addEventListener('click', () => {
   sfx('tap');
-  startRun(S.startWeapon);
+  begin();
 });
 $('titleBtn').addEventListener('click', () => {
   sfx('tap');

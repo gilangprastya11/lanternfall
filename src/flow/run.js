@@ -30,7 +30,6 @@ import { villagePortal } from '../world/portal.js';
 import { clearStage } from '../story/stage.js';
 import { cut, resetCamera } from '../story/camera.js';
 import { cheerAround } from '../story/crowd.js';
-import { storyTold } from './begin.js';
 import { nextWave } from './waves.js';
 import { loadCheckpoint, restoreHealth } from './checkpoint.js';
 import { nums } from '../ui/labels.js';
@@ -236,7 +235,6 @@ export function saveBest(won) {
   }
 }
 export function renderTitle() {
-  $('storyBtn').hidden = !storyTold();
   showBank();
   $('levelBtn').hidden = !BANK.open;
   $('levelBtn').lastElementChild.textContent = LEVELS[BANK.level].name;

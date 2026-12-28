@@ -1,9 +1,10 @@
 // Playing on a PC: mouse, keys, and a screen that fits every window. Touch still works.
+const { play } = require('../browser');
 const { run } = require('../check');
 
 run(async ({ page, check, shots, browser, url }) => {
   await page.click('.wpick[data-w="staff"]');
-  await page.click('#startBtn');
+  await play(page);
   await page.waitForTimeout(2600);
   check('the title offers four weapons to start with', (await page.evaluate(() => __game.P.weapon.type)) === 'staff');
 
@@ -77,11 +78,10 @@ run(async ({ page, check, shots, browser, url }) => {
 
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const p = await phone.newPage();
-  await p.addInitScript(() => localStorage.setItem('lanternfall.story', '1'));
   await p.addInitScript(() => localStorage.setItem('lanternfall.gfx', 'low'));
   await p.goto(url);
   await p.waitForFunction(() => window.__game && !document.getElementById('loading'));
-  await p.tap('#startBtn');
+  await play(p);
   await p.waitForTimeout(2600);
   await p.evaluate(() => {
     __game.S.god = true;

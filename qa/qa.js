@@ -1,7 +1,7 @@
 // Automated QA for Lanternfall. Build first, then: node qa/qa.js [screenshot-dir] [part]
 // Without a part number, everything runs side by side, each part in its own browser.
 const { serve } = require('./server');
-const { launch, seen } = require('./browser');
+const { launch, play } = require('./browser');
 const OUT = process.argv[2] || require('path').join(require('os').tmpdir(), 'lanternfall-qa');
 require('fs').mkdirSync(OUT, { recursive: true });
 
@@ -43,7 +43,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
 (async () => {
   const server = await serve(), URL = server.url;
   const browser = await launch();
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } }); await seen(page);
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errors = [];
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error' && !/fonts\.g|ERR_|net::/.test(m.text())) errors.push('console: ' + m.text()); });
@@ -60,7 +60,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.click('.wpick[data-w="bow"]');
   check('bow selectable on title', await page.evaluate(() => __game.S.startWeapon === 'bow'));
   await page.click('.wpick[data-w="sword"]');
-  await page.click('#startBtn');
+  await play(page);
   await page.waitForTimeout(300);
   check('run starts on wave 1', await page.evaluate(() => __game.S.wave === 1 && !document.getElementById('hud').hidden));
 
@@ -199,7 +199,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   await page.waitForTimeout(1600);
   check('game over screen', await page.isVisible('#over') && await page.evaluate(() => __game.S.phase === 'over'));
   await page.screenshot({ path: `${OUT}/07-over.png` });
-  await page.click('#againBtn');
+  await play(page, '#againBtn');
   check('play again starts a new run at wave 1', await page.evaluate(() => __game.S.wave === 1 && __game.S.phase !== 'over'));
   await page.evaluate(() => { __game.S.god = true; });
 
@@ -219,7 +219,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     await page.click('.wpick[data-w="sword"]'); await page.waitForFunction(() => __game.audio.ready, null, { timeout: 10000 }).catch(() => {});
     check('the first tap itself makes a sound', await page.evaluate(() => 'equip' in __game.audio.mixer.last));
     check('first tap starts the title song', (await st()).song === 'title', JSON.stringify(await st()));
-    await page.click('#startBtn'); await page.waitForTimeout(800);
+    await play(page); await page.waitForTimeout(800);
     check('wave 1 plays the day song', (await st()).song === 'day');
     const live = await page.evaluate(async () => { // listen to the actual output, not a render
       __game.S.god = true; const m = __game.audio.mixer, a = m.ctx.createAnalyser(), d = new Float32Array(a.fftSize = 32768), out = []; m.duck.connect(a);
@@ -258,7 +258,7 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
     check('every effect is audible and clean', !r.fx.length, `${r.n} effects ${r.fx.join()}`);
     check('every song is audible, level and unclipped', r.so.every(x => x[1] < 0.97 && x[2] > -30 && x[2] < -12), JSON.stringify(r.so));
     // a phone that refuses sound at first: the game must say so, then recover on a later tap
-    const p2 = await browser.newPage({ viewport: { width: 390, height: 844 } }); await seen(p2); p2.on('pageerror', e => errors.push('blocked page: ' + e.message));
+    const p2 = await browser.newPage({ viewport: { width: 390, height: 844 } }); p2.on('pageerror', e => errors.push('blocked page: ' + e.message));
     await p2.addInitScript(() => { try { localStorage.setItem('lanternfall.gfx', 'low'); } catch (e) { /* */ } const A = window.AudioContext; let n = 0; window.AudioContext = class extends A { constructor(o) { super(o); if (!n++) { this.suspend(); this.resume = () => new Promise(() => {}); } } }; });
     await p2.goto(URL); await p2.waitForFunction(() => window.__game && !document.getElementById('loading'), null, { timeout: 30000 });
     await p2.click('.wpick[data-w="bow"]'); const note = await p2.waitForFunction(() => !document.getElementById('soundNote').hidden, null, { timeout: 15000 }).then(() => true, () => false);
@@ -297,13 +297,13 @@ const check = (name, ok, info = '') => { results.push({ name, ok, info }); conso
   // --- mobile layout + touch joystick
   await page.goto('about:blank');
   const m = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
-  const mp = await m.newPage(); await seen(mp); await mp.addInitScript(() => localStorage.setItem('lanternfall.gfx', 'medium'));
+  const mp = await m.newPage(); await mp.addInitScript(() => localStorage.setItem('lanternfall.gfx', 'medium'));
   mp.on('pageerror', e => errors.push('mobile pageerror: ' + e.message));
   await mp.goto(URL);
   await mp.waitForFunction(() => window.__game && !document.getElementById('loading'));
   await mp.waitForTimeout(800);
   await mp.screenshot({ path: `${OUT}/09-mobile-title.png` });
-  await mp.click('#startBtn');
+  await play(mp);
   await mp.evaluate(() => { __game.S.god = true; __game.give('orbs', 2); });
   check('dash button visible on touch', await mp.isVisible('#dashBtn'));
   const cdp = await m.newCDPSession(mp);
