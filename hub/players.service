@@ -1,0 +1,16 @@
+# Keeps the counter running. hub/update.sh puts this file in /etc/systemd/system/brainmelter-players.service.
+# The number itself is in /var/lib/brainmelter/players.txt.
+[Unit]
+Description=Counts the players of game.brainmelter.org
+
+[Service]
+ExecStart=/usr/bin/python3 /opt/games/lanternfall/hub/players.py
+Restart=always
+DynamicUser=yes
+StateDirectory=brainmelter
+ProtectHome=yes
+PrivateDevices=yes
+MemoryMax=100M
+
+[Install]
+WantedBy=multi-user.target

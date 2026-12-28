@@ -38,9 +38,11 @@ import { showScreen, renderSkills, fmtTime } from '../ui/hud.js';
 import { updateGear, gearList } from '../ui/gear-panel.js';
 import { statsHTML } from '../ui/summary.js';
 import { sfx } from '../ui/sound.js';
+import { played } from './played.js';
 
 /** from: a checkpoint to continue from. */
 export function startRun(weapon, from) {
+  played();
   resetWorld();
   S.run++;
   S.startWeapon = weapon;

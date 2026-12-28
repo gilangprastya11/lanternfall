@@ -7,10 +7,27 @@ set -euo pipefail
 
 GAMES=/opt/games
 SITE=/etc/caddy/sites/games.caddy
+COUNTER=/etc/systemd/system/brainmelter-players.service
+
+# the number of players: starts again only when its code changed
+counter() {
+  if ! cmp -s hub/players.service "$COUNTER"; then
+    cp hub/players.service "$COUNTER"
+    systemctl daemon-reload
+    systemctl enable -q brainmelter-players
+  fi
+  local code
+  code=$(sha256sum hub/players.py hub/players.service | sha256sum)
+  if [ "$code" != "$(cat /run/brainmelter-players.code 2> /dev/null)" ]; then
+    systemctl restart brainmelter-players
+    echo "$code" > /run/brainmelter-players.code
+  fi
+}
 
 pages() {
   cd "$GAMES/lanternfall"
   git pull --ff-only
+  counter
   if ! cmp -s hub/games.caddy "$SITE"; then
     [ -f "$SITE" ] && cp "$SITE" /tmp/games.caddy.old
     cp hub/games.caddy "$SITE"

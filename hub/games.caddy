@@ -18,6 +18,11 @@ game.brainmelter.org {
 		file_server
 	}
 
+	# how many people have played, see players.py
+	handle /players {
+		reverse_proxy localhost:3002
+	}
+
 	handle {
 		root * /opt/games/lanternfall/hub/page
 		encode gzip

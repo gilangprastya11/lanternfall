@@ -4,28 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Brainmelter Games</title>
-<meta name="description" content="Pick a game and play it in your browser. Nothing to install.">
-<meta name="theme-color" content="#17121f">
+<meta name="description" content="Games by @gilangprastya11. Pick one and play it in your browser, nothing to install.">
+<meta name="theme-color" content="#000000">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/funnel-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<h1>Brainmelter <span>Pick a game</span></h1>
-<!-- One link per game. The page makes room for as many as there are. "data-load" is a big file to fetch early. -->
+<div class="brand"><img src="icon.svg" alt="" width="26" height="26">brainmelter</div>
+
+<header class="profile">
+  <img class="banner" src="pictures/banner.webp" alt="" width="2400" height="470">
+  <button id="copy" type="button" aria-label="Copy the link to this page">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.700 1.700M14 11a5 5 0 0 0-7.500-.5l-3 3a5 5 0 0 0 7 7l1.700-1.700"/></svg>
+    <span role="status"></span>
+  </button>
+  <img class="me" src="pictures/me.webp" alt="" width="96" height="96">
+  <h1>@gilangprastya11</h1>
+  <p id="players" hidden><strong></strong> <span></span></p>
+</header>
+
+<!-- One link per game, the first one is the biggest. "data-load" is a big file to fetch early. -->
 <main>
-  <a href="/lanternfall/" class="game" data-load="/lanternfall/game.js" style="--glow:#ffb648;--from:72% 40%">
+  <a href="/lanternfall/" class="game" data-load="/lanternfall/game.js" style="--from:72% 45%">
     <img src="pictures/lanternfall.webp" alt="" width="1920" height="1200">
+    <b class="title lanternfall" aria-hidden="true">Lantern<i>fall</i></b>
     <h2>Lanternfall</h2>
-    <p>Hold the village against 25 waves of monsters, then follow them home.</p>
-    <small>1 player, on a computer</small>
+    <p><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zM8 20h8M12 16v4"/></svg>1 player, on a computer</p>
   </a>
-  <a href="/tennis/" class="game" style="--glow:#4fe0a0;--from:38% 50%">
+  <a href="/tennis/" class="game" style="--from:38% 50%">
     <img src="pictures/tennis.webp" alt="" width="1600" height="900">
+    <b class="title tennis" aria-hidden="true">Tenn<i>&#305;</i>s Yuk</b>
     <h2>Tennis Yuk</h2>
-    <p>Host a match, share the PIN, and play your friends or the bots.</p>
-    <small>1 to 12 players, on a phone or computer</small>
+    <p><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 20a6.500 6.500 0 0 1 13 0M9 10.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7M16 4a3.500 3.500 0 0 1 0 6.500M18.500 14.500a6.500 6.500 0 0 1 3 5.500"/></svg>1 to 12 players, on any device</p>
   </a>
 </main>
 <script src="open.js"></script>
+<script src="players.js"></script>
 </body>
 </html>

@@ -145,12 +145,17 @@ require('../check').run(async ({ page, check, shots }) => {
       g.S.level = level;
       g.drink();
       run(3);
-      out.push(Math.round(P.hp - 20), g.spawn('goblin').haste);
+      out.push(Math.round(P.hp - 20));
+    }
+    // enemies only now, so that nobody hits the hero while the healing is measured
+    for (const level of [0, 3]) {
+      g.S.level = level;
+      out.push(g.spawn('goblin').haste);
     }
     g.S.level = 0;
     return out;
   });
-  check('on Nightmare healing is worth half and enemies are faster', levels.join() === '60,1,30,1.25', levels);
+  check('on Nightmare healing is worth half and enemies are faster', levels.join() === '60,30,1,1.25', levels);
 
   const drained = await scene((g, P) => {
     P.hp = 10;

@@ -178,7 +178,8 @@ https://game.brainmelter.org is the page where you pick a game. It lives in `hub
 | File | What it does |
 | --- | --- |
 | `hub/page/` | the page itself, one link per game |
+| `hub/players.py`, `hub/players.service` | counts how many people have played any game. The number is in `/var/lib/brainmelter/players.txt` on the server |
 | `hub/games.caddy` | web server settings: which game is served in which folder |
 | `hub/update.sh` | run on the server, gets the newest version from GitHub and puts it online |
 
-After a push, run on the server `bash /opt/games/lanternfall/hub/update.sh` for the page and Lanternfall, or the same with `tennis` behind it for Tennis Yuk. To add a game, add a link in `hub/page/index.html` and its folder in `hub/games.caddy`.
+After a push, run on the server `bash /opt/games/lanternfall/hub/update.sh` for the page and Lanternfall, or the same with `tennis` behind it for Tennis Yuk. To add a game, add a link in `hub/page/index.html` and its folder in `hub/games.caddy`, and call `played()` from `src/flow/played.js` when somebody starts to play.
