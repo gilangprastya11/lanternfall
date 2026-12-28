@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Brainmelter Games</title>
+<meta name="description" content="Pick a game and play it in your browser. Nothing to install.">
+<meta name="theme-color" content="#17121f">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>Brainmelter <span>Pick a game</span></h1>
+<!-- One link per game. The page makes room for as many as there are. "data-load" is a big file to fetch early. -->
+<main>
+  <a href="/lanternfall/" class="game" data-load="/lanternfall/game.js" style="--glow:#ffb648;--from:72% 40%">
+    <img src="pictures/lanternfall.webp" alt="" width="1920" height="1200">
+    <h2>Lanternfall</h2>
+    <p>Hold the village against 25 waves of monsters, then follow them home.</p>
+    <small>1 player, on a computer</small>
+  </a>
+  <a href="/tennis/" class="game" style="--glow:#4fe0a0;--from:38% 50%">
+    <img src="pictures/tennis.webp" alt="" width="1600" height="900">
+    <h2>Tennis Yuk</h2>
+    <p>Host a match, share the PIN, and play your friends or the bots.</p>
+    <small>1 to 12 players, on a phone or computer</small>
+  </a>
+</main>
+<script src="open.js"></script>
+</body>
+</html>

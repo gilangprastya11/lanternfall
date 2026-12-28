@@ -170,3 +170,15 @@ The tests need Playwright and start their own server. `qa/parts/` has one file p
 - Attack timing (warn, commit, strike, rest, taking turns) follows the game combat guides in [MengTo/Skills](https://github.com/MengTo/Skills)
 - The rules for the sound effects (what is hit times what it is hit with, a voice before every strike, groups that step back for each other) follow what Hades II does. No sound of it is used
 - Design reference: [DarkRewar/SurvivorsStarterKit](https://github.com/DarkRewar/SurvivorsStarterKit)
+
+## Online
+
+https://game.brainmelter.org is the page where you pick a game. It lives in `hub/`:
+
+| File | What it does |
+| --- | --- |
+| `hub/page/` | the page itself, one link per game |
+| `hub/games.caddy` | web server settings: which game is served in which folder |
+| `hub/update.sh` | run on the server, gets the newest version from GitHub and puts it online |
+
+After a push, run on the server `bash /opt/games/lanternfall/hub/update.sh` for the page and Lanternfall, or the same with `tennis` behind it for Tennis Yuk. To add a game, add a link in `hub/page/index.html` and its folder in `hub/games.caddy`.

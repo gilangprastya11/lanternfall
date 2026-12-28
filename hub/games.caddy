@@ -1,0 +1,27 @@
+# https://game.brainmelter.org: the page where you pick a game, and every game in its own folder.
+# On the server this file is /etc/caddy/sites/games.caddy. hub/update.sh puts it there.
+game.brainmelter.org {
+	header X-Content-Type-Options nosniff
+
+	# the games find their files only with the slash at the end
+	redir /tennis /tennis/
+	redir /lanternfall /lanternfall/
+
+	handle_path /tennis/* {
+		reverse_proxy localhost:3001
+	}
+
+	handle_path /lanternfall/* {
+		root * /opt/games/lanternfall/dist
+		encode gzip
+		header Cache-Control no-cache
+		file_server
+	}
+
+	handle {
+		root * /opt/games/lanternfall/hub/page
+		encode gzip
+		header Cache-Control no-cache
+		file_server
+	}
+}
