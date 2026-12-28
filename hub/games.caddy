@@ -26,6 +26,7 @@ game.brainmelter.org {
 	handle {
 		root * /opt/games/lanternfall/hub/page
 		encode gzip
+		templates
 		header Cache-Control no-cache
 		file_server
 	}

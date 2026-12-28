@@ -8,7 +8,9 @@
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/funnel-sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="style.css">
+<!-- Cloudflare lets browsers keep files for hours. The web server fills in a code made from the content,
+     so a changed file has a new address and everybody gets it at once. -->
+<link rel="stylesheet" href="style.css?{{include `style.css` | sha1sum}}">
 </head>
 <body>
 <div class="brand"><img src="icon.svg" alt="" width="26" height="26">brainmelter</div>
@@ -24,9 +26,9 @@
   <p id="players" hidden><strong></strong> <span></span></p>
 </header>
 
-<!-- One link per game, the first one is the biggest. "data-load" is a big file to fetch early. -->
+<!-- One link per game, the first one is the biggest. "data-early": its big file is fetched early. -->
 <main>
-  <a href="/lanternfall/" class="game" data-load="/lanternfall/game.js" style="--from:72% 45%">
+  <a href="/lanternfall/" class="game" data-early style="--from:72% 45%">
     <img src="pictures/lanternfall.webp" alt="" width="1920" height="1200">
     <b class="title lanternfall" aria-hidden="true">Lantern<i>fall</i></b>
     <h2>Lanternfall</h2>
@@ -39,7 +41,7 @@
     <p><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 20a6.500 6.500 0 0 1 13 0M9 10.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7M16 4a3.500 3.500 0 0 1 0 6.500M18.500 14.500a6.500 6.500 0 0 1 3 5.500"/></svg>1 to 12 players, on any device</p>
   </a>
 </main>
-<script src="open.js"></script>
-<script src="players.js"></script>
+<script src="open.js?{{include `open.js` | sha1sum}}"></script>
+<script src="players.js?{{include `players.js` | sha1sum}}"></script>
 </body>
 </html>
