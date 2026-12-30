@@ -3,6 +3,7 @@
 #   bash /opt/games/lanternfall/hub/update.sh          the page with all games, and Lanternfall
 #   bash /opt/games/lanternfall/hub/update.sh tennis   Tennis Yuk (matches that are being played stop)
 #   bash /opt/games/lanternfall/hub/update.sh officesim   Corner Office
+#   bash /opt/games/lanternfall/hub/update.sh racecar   Apex Five (races that are being driven stop)
 # If a step fails, the old version stays online.
 set -euo pipefail
 
@@ -67,6 +68,39 @@ tennis() {
   echo "Done. Tennis is online."
 }
 
+start_racecar() {
+  docker rm -f racecar > /dev/null 2>&1 || true
+  docker run -d --name racecar --restart unless-stopped -p 127.0.0.1:3003:3000 -e TRUST_PROXY=1 \
+    -e PUBLIC_URL=https://game.brainmelter.org/racecar/ --log-opt max-size=10m --log-opt max-file=3 "$1" > /dev/null
+  for _ in $(seq 20); do
+    curl -fs localhost:3003/healthz > /dev/null && return 0
+    sleep 0.5
+  done
+  return 1
+}
+racecar() {
+  if [ -d "$GAMES/racecar/.git" ]; then
+    git -C "$GAMES/racecar" pull --ff-only
+  else
+    git clone --depth 1 https://github.com/gilangprastya11/racecar.git "$GAMES/racecar"
+  fi
+  docker build -t racecar:new "$GAMES/racecar"
+  docker tag racecar:latest racecar:before 2> /dev/null || true # the first time there is no old one
+  if ! start_racecar racecar:new; then
+    docker logs --tail 5 racecar || true
+    if docker image inspect racecar:before > /dev/null 2>&1; then
+      start_racecar racecar:before
+      echo "The new Apex Five did not start. The old one is online again."
+    else
+      docker rm -f racecar > /dev/null
+      echo "Apex Five did not start."
+    fi
+    return 1
+  fi
+  docker tag racecar:new racecar:latest
+  echo "Done. Apex Five is online."
+}
+
 # Corner Office has no build step: the files in its repo are the game.
 officesim() {
   if [ -d "$GAMES/officesim/.git" ]; then
@@ -83,6 +117,7 @@ main() {
     pages) pages ;;
     tennis) tennis ;;
     officesim) officesim ;;
+    racecar) racecar ;;
     *) echo "Unknown: $1" && return 1 ;;
   esac
 }

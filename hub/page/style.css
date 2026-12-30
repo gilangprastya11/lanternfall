@@ -22,6 +22,13 @@
   font-display: swap;
   src: url(fonts/jersey-10.woff2) format('woff2');
 }
+@font-face {
+  font-family: Saira;
+  font-style: italic;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url(fonts/saira-italic.woff2) format('woff2');
+}
 * {
   box-sizing: border-box;
   margin: 0;
@@ -182,6 +189,9 @@ main {
 .game:nth-child(2):last-child {
   grid-row: span 2; /* with only two games there is no empty hole */
 }
+.game:nth-child(4):last-child {
+  grid-column: 1 / -1; /* alone in its row, it takes all of it */
+}
 .game img {
   position: absolute;
   inset: 0;
@@ -280,6 +290,22 @@ main {
 .officesim i {
   color: #f2c94c;
 }
+.racecar {
+  font-family: Saira, sans-serif;
+  font-style: italic;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-shadow: 0 0.03em 0.2em rgb(10 5 30 / 0.7);
+}
+.racecar i {
+  font-style: italic;
+  color: #ffc400;
+}
+.game:nth-child(4):last-child .title {
+  top: 3cqw;
+  left: 3cqw;
+  font-size: 6cqw;
+}
 
 /* the chosen game grows over the page while it loads */
 .game.open {
@@ -351,6 +377,14 @@ main {
   }
   .game:nth-child(2):last-child .title {
     top: 9cqw;
+    font-size: 13cqw;
+  }
+  .game:nth-child(4):last-child {
+    aspect-ratio: 16 / 9;
+  }
+  .game:nth-child(4):last-child .title {
+    top: 7cqw;
+    left: 6cqw;
     font-size: 13cqw;
   }
 }

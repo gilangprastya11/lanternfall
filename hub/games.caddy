@@ -7,9 +7,14 @@ game.brainmelter.org {
 	redir /tennis /tennis/
 	redir /lanternfall /lanternfall/
 	redir /officesim /officesim/
+	redir /racecar /racecar/
 
 	handle_path /tennis/* {
 		reverse_proxy localhost:3001
+	}
+
+	handle_path /racecar/* {
+		reverse_proxy localhost:3003
 	}
 
 	handle_path /lanternfall/* {
